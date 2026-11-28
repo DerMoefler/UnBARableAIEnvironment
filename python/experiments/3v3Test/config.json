@@ -37,7 +37,6 @@
     },
 
     "engine": {
-        "mode": "training",
         "spawn_spacing": 80,
 
         "units": {

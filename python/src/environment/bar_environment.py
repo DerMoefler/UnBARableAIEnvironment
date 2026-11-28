@@ -6,6 +6,9 @@ from src.environment.episode_outcome import EpisodeOutcome, RUNNING_STATUSES, TR
 from src.environment.reward import RewardCalculator, RewardConfig
 from src.utils.logger_factory import get_file_logger, get_null_logger
 from src.environment.startscript_builder import StartScriptConfig
+from src.environment.startscript_builder import (
+    EngineMode,
+)
 
 import json
 import numpy as np
@@ -70,6 +73,8 @@ class BAR_Environment:
                 StartScriptConfig() #TODO: later handled by engine pool
             )
 
+        self.startscript_config = startscript_config
+
         self.logger.info(
             "[REWARD CONFIG] Environment %s | "
             "Loaded values: %s",
@@ -126,6 +131,7 @@ class BAR_Environment:
         cls,
         config_path: Path,
         *,
+        mode: EngineMode = EngineMode.TRAINING,
         environment_id: int = 0,
         max_episode_steps: int | None = None,
     ) -> "BAR_Environment":
@@ -155,6 +161,14 @@ class BAR_Environment:
         ) as config_file:
             config = json.load(
                 config_file
+            )
+
+        if not isinstance(
+            mode,
+            EngineMode,
+        ):
+            raise TypeError(
+                "mode must be an EngineMode."
             )
 
         if not isinstance(
@@ -254,7 +268,8 @@ class BAR_Environment:
 
         startscript_config = (
             StartScriptConfig.from_config(
-                config
+                config,
+                mode=mode,
             )
         )
 

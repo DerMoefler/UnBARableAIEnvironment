@@ -4,7 +4,7 @@ import json
 import logging
 from pathlib import Path
 from typing import Any
-
+import argparse
 import torch
 
 from src.environment.bar_environment import BAR_Environment
@@ -15,16 +15,36 @@ from src.train.mappo.obs_r_mappo import (
 from src.train.mappo.policy_runner import (
     MAPPOPolicyRunner,
 )
-
-
-CONFIG_PATH = Path(
-    "src/play/config/3v3Test.json"
+from src.environment.startscript_builder import (
+    EngineMode,
+)
+from src.train.training import (
+    resolve_experiment_paths,
 )
 
-MODELS_PATH = Path(
-    "src/train/experiments/3v3Test/run/"
-)
+def parse_arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Play against a trained UnBARableAI model."
+        )
+    )
 
+    parser.add_argument(
+        "run_name",
+        help=(
+            "Experiment folder name below "
+            "'experiments', for example '3v3Test'."
+        ),
+    )
+
+    parser.add_argument(
+        "--max-steps",
+        type=int,
+        default=10_000,
+        help="Maximum number of AI steps.",
+    )
+
+    return parser.parse_args()
 
 def load_config(
     path: Path,
@@ -68,7 +88,7 @@ def select_device(
     return device
 
 
-def main() -> None:
+def main(run_name: str) -> None:
     logging.basicConfig(
         level=logging.INFO,
         format=(
@@ -77,26 +97,15 @@ def main() -> None:
         ),
     )
 
-    config = load_config(
-        CONFIG_PATH
+    paths = resolve_experiment_paths(
+        run_name
     )
 
-    if (
-        config.get(
-            "engine",
-            {},
-        ).get(
-            "mode"
-        )
-        != "play_against_human"
-    ):
-        raise ValueError(
-            "Set engine.mode to "
-            "'play_against_human' in the configuration."
-        )
-
+    config = load_config(
+        paths.config_path
+    )
     checkpoint_path = (
-        MODELS_PATH
+        paths.run_directory
         / config["model_name"]
     )
 
@@ -116,9 +125,12 @@ def main() -> None:
 
     environment = (
         BAR_Environment.from_config(
-            CONFIG_PATH,
+            paths.config_path,
+            mode=(
+                EngineMode.PLAY_AGAINST_HUMAN
+            ),
             environment_id=0,
-            max_episode_steps=10000,
+            max_episode_steps=10000
         )
     )
 
@@ -138,12 +150,11 @@ def main() -> None:
         environment.unbarable_ai_team_ids[0]
     )
 
-    number_of_agents = int(
-        config["number_of_agents"]
+    number_of_agents = (
+        environment.startscript_config.number_of_agents
     )
-
-    number_of_enemies = int(
-        config["number_of_enemies"]
+    number_of_enemies = (
+        environment.startscript_config.number_of_enemies
     )
 
     # Muss mit dem Training und den Checkpoint-
@@ -377,4 +388,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    arguments = parse_arguments()
+
+    main(
+        run_name=arguments.run_name,
+    )
