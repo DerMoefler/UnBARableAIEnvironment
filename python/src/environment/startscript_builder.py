@@ -325,11 +325,6 @@ class StartScriptConfig:
                     2,
                 )
             ),
-            human_player_name=str(
-                human_config.get(
-                    "name",
-                    "Human",
-                )
             max_steps=int(
                 training_config.get("maximum_steps", 1024)
             ),
