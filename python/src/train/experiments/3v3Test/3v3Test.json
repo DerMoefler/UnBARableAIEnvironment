@@ -31,7 +31,7 @@
         "number_of_environments": 2,
         "number_of_engines"     : 2,
         "save_every_x_episode"  : 1,
-        "maximum_steps"         : 1000,
+        "maximum_steps"         : 5000,
         "mappo": {
             "learning_rate": 1e-4,
             "gamma": 0.99
