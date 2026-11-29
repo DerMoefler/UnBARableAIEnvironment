@@ -11,6 +11,7 @@ from src.environment.startscript_builder import StartScriptConfig
 from src.environment.startscript_builder import (
     EngineMode,
 )
+from src.environment.engine_pool import EngineSessionPool
 
 import json
 import numpy as np
@@ -37,6 +38,7 @@ class BAR_Environment:
         experiment_directory: Path | None = None,
         environment_id: int = 0,
         environment_log_level: int = logging.INFO,
+        action_dimension: int,
     ):
         if max_episode_steps <= 0:
             raise ValueError(
@@ -338,9 +340,19 @@ class BAR_Environment:
                 f"{environment_log_level_name!r}."
             )
 
+        action_dimension = config.get("action_dimension")
+        if (
+            not isinstance(action_dimension, int)
+            or isinstance(action_dimension, bool)
+            or action_dimension <= 0
+        ):
+            raise ValueError(
+                "'action_dimension' must be a positive integer."
+            )
+
         return cls(
             engine_pool=engine_pool,
-            action_dimension = action_dimension,
+            action_dimension=action_dimension,
             max_episode_steps=(
                 resolved_max_episode_steps
             ),
@@ -370,7 +382,7 @@ class BAR_Environment:
 
         # TODO check if we need to somehow check the team id or something?
         if self.session is None:
-            self.session = self.engine_pool.acquire(timeout=300.0)
+            self.session = self.engine_pool.acquire(timeout=120.0)
 
         self.logger.info(
             "Engine session started. Waiting for first "

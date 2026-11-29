@@ -1,4 +1,5 @@
 from contextlib import ExitStack
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -26,6 +27,37 @@ MOVEMENT_TARGET_ID = 4211
 
 # Unit 0 existiert in diesem Testszenario nicht mehr.
 OWN_UNIT_IDS = {1, 2, 3}
+
+
+def test_load_training_config_counts_only_own_units(
+    tmp_path: Path,
+) -> None:
+    config_path = tmp_path / "config.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "engine": {
+                    "units": {
+                        "own": {
+                            "armpw": 3,
+                            "armrock": 2,
+                        },
+                        "enemy": {
+                            "armham": 99,
+                        },
+                    },
+                },
+                "training": {
+                    "mappo": {},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    config, _, _ = training.load_training_config(config_path)
+
+    assert config["number_of_agents"] == 5
 
 
 def test_create_mappo_adapters_uses_training_dimensions() -> None:
@@ -476,6 +508,9 @@ def test_training_dataflow_one_combined_mappo_update(
     config = create_scenario_config(
         base_config=base_config,
         scenario=scenario,
+    )
+    config["number_of_agents"] = sum(
+        config["engine"]["units"]["own"].values()
     )
 
     config["model_name"] = (

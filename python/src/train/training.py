@@ -246,6 +246,136 @@ def _episode_metrics(
         ),
     }
 
+def create_mappo_adapters(
+    number_of_environments: int,
+    data,
+    *,
+    team_id: int,
+):
+    adapters: list[RMAPPOObservationAdapter] = []
+    number_of_agents = int(data["number_of_agents"])
+    number_of_enemies = data.get("number_of_enemies")
+    if number_of_enemies is None:
+        engine_config = data.get("engine", {})
+        units_config = (
+            engine_config.get("units", {})
+            if isinstance(engine_config, dict)
+            else {}
+        )
+        enemy_units = (
+            units_config.get("enemy", {})
+            if isinstance(units_config, dict)
+            else {}
+        )
+        number_of_enemies = sum(
+            int(count)
+            for count in enemy_units.values()
+        )
+    max_enemy_slots = max(
+        number_of_agents,
+        int(number_of_enemies),
+    )
+
+    for i in range(number_of_environments):
+        adapter = RMAPPOObservationAdapter.from_config(
+            data,
+            team_id=team_id,
+            num_agents=number_of_agents,
+            max_enemy_slots=max_enemy_slots,
+        )
+        adapters.append(adapter)
+
+        logger.info(
+                    "Created observation adapter: %s"
+                    "obs_dim=%d target_feature_dim=%d "
+                    "max_enemy_slots=%d",
+                    i,
+                    adapter.obs_dim,
+                    adapter.target_feature_dim,
+                    adapter.max_enemy_slots,
+                )
+
+    return adapters
+
+
+def _combine_rollout_buffers(
+    buffers: list[RolloutBuffer],
+    *,
+    device: torch.device,
+) -> RolloutBuffer:
+    populated_buffers = [
+        buffer
+        for buffer in buffers
+        if buffer.step > 0
+    ]
+    if not populated_buffers:
+        raise RuntimeError(
+            "Cannot combine empty environment rollout buffers."
+        )
+
+    template = populated_buffers[0]
+    for buffer in populated_buffers[1:]:
+        if (
+            buffer.num_agents != template.num_agents
+            or buffer.share_obs.shape[1:] != template.share_obs.shape[1:]
+            or buffer.obs.shape[2:] != template.obs.shape[2:]
+            or buffer.actions.shape[2:] != template.actions.shape[2:]
+            or buffer.action_dim != template.action_dim
+        ):
+            raise ValueError(
+                "Environment rollout buffers have incompatible shapes."
+            )
+
+    combined = RolloutBuffer(
+        num_agents=template.num_agents,
+        obs_shape=template.share_obs.shape[1:],
+        action_shape=template.actions.shape[2:],
+        buffer_size=sum(buffer.step for buffer in populated_buffers),
+        device=device,
+        action_dim=template.action_dim,
+    )
+
+    for source in populated_buffers:
+        for source_step in range(source.step):
+            combined.insert(
+                share_obs=source.share_obs[source_step],
+                obs=source.obs[source_step],
+                rnn_states=source.rnn_states[source_step],
+                rnn_states_critic=(
+                    source.rnn_states_critic[source_step]
+                ),
+                actions=source.actions[source_step],
+                action_log_probs=(
+                    source.action_log_probs[source_step]
+                ),
+                value_preds=source.value_preds[source_step],
+                rewards=source.rewards[source_step],
+                masks=source.masks[source_step + 1],
+                active_masks=source.active_masks[source_step + 1],
+                available_actions=(
+                    source.available_actions[source_step]
+                ),
+                candidate_target_features=(
+                    None
+                    if source.candidate_target_features is None
+                    else source.candidate_target_features[source_step]
+                ),
+                candidate_target_mask=(
+                    None
+                    if source.candidate_target_mask is None
+                    else source.candidate_target_mask[source_step]
+                ),
+            )
+            combined_step = combined.step - 1
+            combined.value_preds[combined_step] = (
+                source.value_preds[source_step]
+            )
+            combined.returns[combined_step] = (
+                source.returns[source_step]
+            )
+
+    return combined
+
 # ---------------------------------------------------------------------------
 # Configuration and logging
 # ---------------------------------------------------------------------------
@@ -264,6 +394,38 @@ def load_training_config(
         raise ValueError(
             "Training configuration must be a JSON object."
         )
+
+    engine_config = config.get("engine")
+    if not isinstance(engine_config, dict):
+        raise ValueError(
+            "Training configuration must contain an 'engine' object."
+        )
+
+    units_config = engine_config.get("units")
+    if not isinstance(units_config, dict):
+        raise ValueError(
+            "Training configuration must contain an 'engine.units' object."
+        )
+
+    own_units = units_config.get("own")
+    if not isinstance(own_units, dict) or not own_units:
+        raise ValueError(
+            "Training configuration must contain a non-empty "
+            "'engine.units.own' object."
+        )
+
+    number_of_agents = 0
+    for unit_name, count in own_units.items():
+        if (
+            not isinstance(count, int)
+            or isinstance(count, bool)
+            or count <= 0
+        ):
+            raise ValueError(
+                f"'engine.units.own.{unit_name}' must be a positive integer."
+            )
+        number_of_agents += count
+    config["number_of_agents"] = number_of_agents
 
     training_config = config.get("training")
 
@@ -726,8 +888,7 @@ def main(
 
             logger.info(
                         "Created policy runner: "
-                        "agents=%d actions=%d team_id=%d",
-                        config["number_of_agents"],
+                        "actions=%d team_id=%d",
                         config["action_dimension"],
                         reference_adapter.training_team_id,
                     )
@@ -1412,11 +1573,12 @@ def main(
                 step_count,
             )
             logger.info(
-                "Episode end: outcome=%s "
+                "Episode end: outcomes=%s "
                 "terminated=%s truncated=%s",
-                final_step_info.get(
-                    "episode_outcome"
-                ),
+                {
+                    env_id: info.get("episode_outcome")
+                    for env_id, info in final_step_info.items()
+                },
                 terminated,
                 truncated,
             )

@@ -163,7 +163,10 @@ def test_release_recycles_and_republishes_session(pool: EngineSessionPool) -> No
     pool.release(first)
     wait_for_maintenance(pool)
 
-    first.wait_for_engine_status.assert_called_with(bar_ai.EngineStatus.READY, timeout=20.0)
+    first.wait_for_engine_status.assert_called_with(
+        bar_ai.EngineStatus.READY,
+        timeout=120.0,
+    )
 
     assert pool._engine_slots[released_slot_id].state is SessionState.AVAILABLE
 

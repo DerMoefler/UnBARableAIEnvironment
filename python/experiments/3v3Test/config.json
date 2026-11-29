@@ -1,7 +1,7 @@
 {
     "device"                : "auto",
     "model_name"            : "r_mappo_latest.pt",
-
+    "algorithm"             : "MAPPO",
     "action_dimension"      : 5,
     "self_play"             : false,
 
@@ -19,13 +19,13 @@
     
     "training": {
         "continue_training"     : false,
-        "buffer_size"           : 6000,
+        "buffer_size"           : 12000,
         "mini_batch"            : 4,
         "episodes"              : 2,
         "number_of_environments": 2,
         "number_of_engines"     : 2,
         "save_every_x_episode"  : 1,
-        "maximum_steps"         : 5000,
+        "maximum_steps"         : 10000,
         "mappo": {
             "learning_rate": 1e-4,
             "gamma": 0.99

@@ -26,6 +26,12 @@ def test_training_uses_two_environments_and_two_dummy_engines(
         "action_dimension": 2,
         "self_play": False,
         "adapter": {},
+        "engine": {
+            "units": {
+                "own": {"armpw": 1},
+                "enemy": {"armpw": 1},
+            },
+        },
         "training": {
             "number_of_environments": 2,
             "number_of_engines": 2,
@@ -38,7 +44,13 @@ def test_training_uses_two_environments_and_two_dummy_engines(
             "mappo": {"gamma": 0.99},
         },
     }
-    config_path = tmp_path / "training.json"
+    experiment_directory = (
+        tmp_path
+        / "experiments"
+        / "two_environment_test"
+    )
+    experiment_directory.mkdir(parents=True)
+    config_path = experiment_directory / "config.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
     monkeypatch.chdir(tmp_path)
 
@@ -237,7 +249,7 @@ def test_training_uses_two_environments_and_two_dummy_engines(
             model_dir / model_name,
     )
 
-    training.main(config_path=config_path)
+    training.main(run_name="two_environment_test")
 
     assert len(environments) == 2
     assert {environment.environment_id for environment in environments} == {0, 1}
