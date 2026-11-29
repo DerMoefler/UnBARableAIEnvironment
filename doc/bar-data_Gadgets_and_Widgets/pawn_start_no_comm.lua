@@ -81,6 +81,7 @@ end
 local spCreateUnit           = Spring.CreateUnit
 local spDestroyUnit          = Spring.DestroyUnit
 local spEcho                 = Spring.Echo
+local spGameOver             = Spring.GameOver
 local spGetGameFrame         = Spring.GetGameFrame
 local spGetGaiaTeamID        = Spring.GetGaiaTeamID
 local spGetGroundHeight      = Spring.GetGroundHeight
@@ -118,6 +119,14 @@ local scenarioStarted = false
 
 -- Verhindert jede weitere Sieg-/Niederlagenmeldung.
 local gameOverSent = false
+
+-- Gemeinsames Zeitlimit fuer die komplette Episode.
+--
+-- Die Werte werden in GameStart aus den Modoptions gelesen.
+local maxEpisodeSteps = nil
+local updateIntervalFrames = 1
+local firstUpdateFrame = 0
+local truncationFrame = nil
 
 local enforceAllowedUnits =
     DEFAULT_ENFORCE
@@ -1089,6 +1098,93 @@ function gadget:GameStart()
     end
 
     --------------------------------------------------------------------------
+    -- Episodenlimit konfigurieren.
+    --------------------------------------------------------------------------
+    maxEpisodeSteps =
+        tonumber(
+            modOptions.unbarable_max_steps
+        )
+
+    updateIntervalFrames =
+        tonumber(
+            modOptions.unbarable_update_interval_frames
+        ) or 1
+
+    firstUpdateFrame =
+        tonumber(
+            modOptions.unbarable_first_update_frame
+        ) or 0
+
+    maxEpisodeSteps =
+        maxEpisodeSteps
+        and math.floor(maxEpisodeSteps)
+        or nil
+
+    updateIntervalFrames =
+        math.floor(updateIntervalFrames)
+
+    firstUpdateFrame =
+        math.floor(firstUpdateFrame)
+
+    if updateIntervalFrames <= 0 then
+        spEcho(
+            "[RLStart] WARNING: "
+            .. "unbarable_update_interval_frames must be > 0; "
+            .. "using 1"
+        )
+
+        updateIntervalFrames = 1
+    end
+
+    if firstUpdateFrame < 0 then
+        spEcho(
+            "[RLStart] WARNING: "
+            .. "unbarable_first_update_frame must be >= 0; "
+            .. "using 0"
+        )
+
+        firstUpdateFrame = 0
+    end
+
+    if maxEpisodeSteps
+        and maxEpisodeSteps > 0
+    then
+        -- Allowed AI update frames:
+        --
+        -- firstUpdateFrame
+        -- firstUpdateFrame + updateIntervalFrames
+        -- ...
+        -- firstUpdateFrame
+        --     + (maxEpisodeSteps - 1) * updateIntervalFrames
+        --
+        -- The match is truncated at the next update boundary, before an
+        -- additional AI step can begin.
+        truncationFrame =
+            firstUpdateFrame
+            + maxEpisodeSteps
+            * updateIntervalFrames
+
+        spEcho(
+            string.format(
+                "[RLStart] episode limit configured: "
+                .. "maxSteps=%d firstUpdateFrame=%d "
+                .. "updateIntervalFrames=%d truncationFrame=%d",
+                maxEpisodeSteps,
+                firstUpdateFrame,
+                updateIntervalFrames,
+                truncationFrame
+            )
+        )
+    else
+        truncationFrame = nil
+
+        spEcho(
+            "[RLStart] episode limit disabled: "
+            .. "unbarable_max_steps is missing or <= 0"
+        )
+    end
+
+    --------------------------------------------------------------------------
     -- Vorhandene deathmode-Modoption verwenden.
     --------------------------------------------------------------------------
 
@@ -1627,3 +1723,67 @@ function gadget:UnitDestroyed(
         )
     end
 end
+
+local function SendTruncatedResultToAllTeams(
+    frame,
+    reason
+)
+    local remainingTeamCount =
+        #GetRemainingTeams()
+
+    for i = 1, #playableTeamIDs do
+        local receivingTeamID =
+            playableTeamIDs[i]
+
+        SendResultToTeam(
+            receivingTeamID,
+            "truncated",
+            -1,
+            -1,
+            frame,
+            reason,
+            remainingTeamCount
+        )
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Episode nach der konfigurierten Anzahl AI-Schritte beenden
+--------------------------------------------------------------------------------
+function gadget:GameFrame(frame)
+    if gameOverSent
+        or not scenarioStarted
+        or not truncationFrame
+    then
+        return
+    end
+
+    if frame < truncationFrame then
+        return
+    end
+
+    gameOverSent = true
+
+    SendTruncatedResultToAllTeams(
+        frame,
+        "max_steps"
+    )
+
+    spEcho(
+        string.format(
+            "[RLStart] GAME OVER: episode truncated "
+            .. "frame=%d maxSteps=%d "
+            .. "firstUpdateFrame=%d "
+            .. "updateIntervalFrames=%d",
+            frame,
+            maxEpisodeSteps,
+            firstUpdateFrame,
+            updateIntervalFrames
+        )
+    )
+
+    -- Empty winner list: no team won because the episode reached
+    -- an external time/step limit.
+    spGameOver({})
+end
+
