@@ -7,6 +7,7 @@
 #include <variant>
 #include <vector>
 #include <utility>
+#include <type_traits>
 
 #include "serialization/serialize_information.h"
 #include "serialization/trivial_serializable.hpp"
@@ -209,6 +210,12 @@ public:
     void updateUnitData(const SerializableId unitId, const UnitDataOpt& unitData);
 
     /**
+     * \brief Sets all unit opts to std::nullopt.
+     * \todo Test
+     */
+    void clearUnits();
+
+    /**
      * \brief Sets all unit and action opts to std::nullopt.
      * \todo Test
      */
@@ -372,6 +379,21 @@ private:
      * \throws std::runtime_error if shared memory contains no UnitData object
      */
     int resolveOwnTeamId();
+
+    template <serialization::Serializable S>
+    void clearType() {
+        const std::vector<SerializableId> ids =
+            getIdsForType(
+                std::type_identity<S>{}
+            );
+
+        for (const SerializableId id : ids) {
+            m_sharedMemory.updateSerializable<S>(
+                id,
+                std::nullopt
+            );
+        }
+    }
 
     /**
      * \brief Generic shared-memory implementation used by this wrapper.

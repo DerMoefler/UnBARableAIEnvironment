@@ -2,7 +2,7 @@ from collections.abc import Mapping
 import logging
 from typing import Any, Dict, Optional, Tuple, List
 from src.environment.engine_session import EngineSession, EngineSessionConfig
-from src.environment.episode_outcome import EpisodeOutcome, RUNNING_STATUSES, TRUNCATED_STATUSES
+from src.environment.episode_outcome import EpisodeOutcome, RUNNING_STATUSES, TERMINATED_STATUSES, TRUNCATED_STATUSES
 from src.environment.reward import RewardCalculator, RewardConfig
 from src.environment.unit_data_memory import UnitMemory
 from src.environment.stepinfo import StepInfo
@@ -15,6 +15,7 @@ from src.environment.engine_pool import EngineSessionPool
 
 import json
 import numpy as np
+import time
 import bar_ai
 
 from pathlib import Path
@@ -491,19 +492,13 @@ class BAR_Environment:
             snapshot.status
         )
 
-        if (
-            not self.terminated
-            and self.episode_step
-            >= self.max_episode_steps
-        ):
-            self.truncated = True
-
         terminated = self.terminated
         truncated = (
             False
             if terminated
             else self.truncated
         )
+
 
         reward_calculator = (
             self.reward_calculators[
@@ -562,11 +557,14 @@ class BAR_Environment:
         }
 
         if terminated or truncated:
-            self.session.ack_update(
-                team_id=self.current_team_id
+            terminal_snapshots = self._collect_terminal_updates(
+                first_team_id=self.current_team_id,
+                timeout=30.0,
             )
             # Release the engine session on last step.
             self._release_session()
+        if truncated:
+            self.logger.warning("Episode truncated")
 
         return (
             observation,
@@ -737,7 +735,7 @@ class BAR_Environment:
         if status in TRUNCATED_STATUSES:
             self.truncated = True
 
-            self.logger.error(
+            self.logger.info(
                 "episode_outcome=%s engine_status=%s",
                 None,
                 getattr(status, "name", str(status)),
@@ -796,3 +794,48 @@ class BAR_Environment:
         return self.unbarable_ai_team_ids[
             self.current_team_index
         ]
+
+    def _collect_terminal_updates(self, *, first_team_id: int, timeout: float = 5.0) -> dict[int, EngineSnapshot]:
+        """
+        Collect and acknowledge the terminal update from every UnBARableAI.
+
+        Lua sends terminal message synchronously. Each AI's terminal gRPC request blocks until Python acknowledges it.
+        Consequently, every update must be acknowledged before Lua can send the next one and eventually call Spring.GameOver().
+        """
+        assert self.session is not None
+        deadline = time.monotonic() + timeout
+
+        terminal_snapshots: dict[int, EngineSnapshot] = {}
+
+        # The update belonging to first_team_id has already been received by step()
+        first_snapshot = self._read_engine_snapshot(team_id=first_team_id)
+        if first_snapshot.status not in TERMINATED_STATUSES | TRUNCATED_STATUSES:
+            raise RuntimeError(
+                "Terminal-update collection started with a non-terminal status:"
+                f"team_id={first_team_id}, status={first_snapshot.status.name}"
+            )
+        terminal_snapshots[first_team_id] = first_snapshot
+
+        self.session.ack_update(team_id=first_team_id)
+
+        remaining_team_ids = [team_id for team_id in self.unbarable_ai_team_ids if team_id != first_team_id]
+
+        for team_id in remaining_team_ids:
+            while True:
+                remaining_timeout = deadline - time.monotonic()
+
+                if remaining_timeout <= 0:
+                    raise TimeoutError("Time out while collecting terminal updates from all AIs")
+
+                self.session.wait_for_next_update(team_id=team_id, timeout=remaining_timeout)
+                snapshot = self._read_engine_snapshot(team_id=team_id)
+
+                if snapshot.status in TERMINATED_STATUSES | TRUNCATED_STATUSES:
+                    terminal_snapshots[team_id] = snapshot
+                    self.session.ack_update(team_id=team_id)
+                    break
+                else:
+                    self.logger.warning("Received non-terminal update in one of the AIs")
+                    self.session.ack_update(team_id=team_id)
+
+        return terminal_snapshots

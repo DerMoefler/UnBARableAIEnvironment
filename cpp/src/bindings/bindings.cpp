@@ -47,6 +47,7 @@ PYBIND11_MODULE(bar_ai, m) {
         .value("RUNNING", EngineStatus::RUNNING)
         .value("GAME_WON", EngineStatus::GAME_WON)
         .value("GAME_LOST", EngineStatus::GAME_LOST)
+        .value("TRUNCATED", EngineStatus::TRUNCATED)
         .export_values();
 
     // -------------------------
