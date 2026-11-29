@@ -33,6 +33,8 @@ enum class EngineStatus : std::uint8_t {
     GAME_WON = 3,
     /// \brief The AI lost the game.
     GAME_LOST = 4,
+    /// \brief The game has truncated (max steps reached).
+    TRUNCATED = 5,
 };
 
 }  // namespace UnBARableAINS
