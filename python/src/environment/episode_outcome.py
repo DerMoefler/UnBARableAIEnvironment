@@ -16,7 +16,6 @@ TERMINATED_STATUSES = {
     bar_ai.EngineStatus.GAME_LOST,
 }
 
-# TODO currently simply none (I do not believe any were
-# written previously though tbh)
 TRUNCATED_STATUSES = {
+    bar_ai.EngineStatus.TRUNCATED
 }
