@@ -381,7 +381,7 @@ private:
     int resolveOwnTeamId();
 
     template <serialization::Serializable S>
-    void BarSharedMemory::clearType() {
+    void clearType() {
         const std::vector<SerializableId> ids =
             getIdsForType(
                 std::type_identity<S>{}
