@@ -5,11 +5,14 @@ import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+import argparse
+from dataclasses import dataclass
 
 import numpy as np
 import torch
 
 from src.environment.environmentpool import EnvironmentPool
+from src.environment.startscript_builder import StartScriptConfig
 from src.train.mappo.obs_r_mappo import (
     PreparedStep,
     RMAPPOObservationAdapter,
@@ -23,6 +26,112 @@ from src.train.rollout_buffer import RolloutBuffer
 
 
 logger = logging.getLogger(__name__)
+
+
+
+EXPERIMENTS_DIRECTORY = Path(
+    "./experiments"
+)
+
+
+@dataclass(frozen=True)
+class ExperimentPaths:
+    run_name: str
+    experiment_directory: Path
+    config_path: Path
+    run_directory: Path
+
+# ---------------------------------------------------------------------------
+# Training helpers
+# ---------------------------------------------------------------------------
+
+def parse_arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Train an R-MAPPO policy for one "
+            "configured BAR experiment."
+        )
+    )
+
+    parser.add_argument(
+        "run_name",
+        help=(
+            "Name of the experiment folder below "
+            "src/train/experiments, for example "
+            "'3v3Test'."
+        ),
+    )
+
+    return parser.parse_args()
+
+def resolve_experiment_paths(
+    run_name: str,
+) -> ExperimentPaths:
+    normalized_run_name = (
+        run_name.strip()
+    )
+
+    if not normalized_run_name:
+        raise ValueError(
+            "run_name must not be empty."
+        )
+
+    run_name_path = Path(
+        normalized_run_name
+    )
+
+    if (
+        run_name_path.name
+        != normalized_run_name
+    ):
+        raise ValueError(
+            "run_name must be a folder name "
+            "without path components: "
+            f"{run_name!r}."
+        )
+
+    if normalized_run_name in {
+        ".",
+        "..",
+    }:
+        raise ValueError(
+            "run_name must identify an experiment "
+            "folder."
+        )
+
+    experiment_directory = (
+        EXPERIMENTS_DIRECTORY
+        / normalized_run_name
+    )
+
+    if not experiment_directory.is_dir():
+        raise FileNotFoundError(
+            "Experiment directory not found: "
+            f"{experiment_directory}"
+        )
+
+    config_path = (
+        experiment_directory
+        / "config.json"
+    )
+
+    if not config_path.is_file():
+        raise FileNotFoundError(
+            "Experiment configuration not found: "
+            f"{config_path}"
+        )
+
+    return ExperimentPaths(
+        run_name=normalized_run_name,
+        experiment_directory=(
+            experiment_directory
+        ),
+        config_path=config_path,
+        run_directory=(
+            experiment_directory
+            / "run"
+        ),
+    )
 
 def _make_rnn_state_arrays(
     num_agents: int,
@@ -51,123 +160,91 @@ def _make_rnn_state_arrays(
             dtype=np.float32,
         ),
     )
-# ---------------------------------------------------------------------------
-# Creating Adapters, rn just mappo specific
-# ---------------------------------------------------------------------------
 
-def create_mappo_adapters(
-    number_of_environments: int,
-    data,
-    *,
-    team_id: int,
-):
-    adapters: list[RMAPPOObservationAdapter] = []
-    number_of_agents = int(data["number_of_agents"])
-    max_enemy_slots = max(
-        number_of_agents,
-        int(data["number_of_enemies"]),
+
+def _episode_metrics(
+    info: dict[str, Any],
+) -> dict[str, Any]:
+    outcome = info.get(
+        "episode_outcome"
     )
 
-    for i in range(number_of_environments):
-        adapter = RMAPPOObservationAdapter.from_config(
-            data,
-            team_id=team_id,
-            num_agents=number_of_agents,
-            max_enemy_slots=max_enemy_slots,
-        )
-        adapters.append(adapter)
-
-        logger.info(
-                    "Created observation adapter: %s"
-                    "obs_dim=%d target_feature_dim=%d "
-                    "max_enemy_slots=%d",
-                    i,
-                    adapter.obs_dim,
-                    adapter.target_feature_dim,
-                    adapter.max_enemy_slots,
-                )
-
-    return adapters
-
-
-def _combine_rollout_buffers(
-    buffers: list[RolloutBuffer],
-    *,
-    device: torch.device,
-) -> RolloutBuffer:
-    populated_buffers = [
-        buffer
-        for buffer in buffers
-        if buffer.step > 0
-    ]
-    if not populated_buffers:
-        raise RuntimeError(
-            "Cannot combine empty environment rollout buffers."
-        )
-
-    template = populated_buffers[0]
-    for buffer in populated_buffers[1:]:
-        if (
-            buffer.num_agents != template.num_agents
-            or buffer.share_obs.shape[1:] != template.share_obs.shape[1:]
-            or buffer.obs.shape[2:] != template.obs.shape[2:]
-            or buffer.actions.shape[2:] != template.actions.shape[2:]
-            or buffer.action_dim != template.action_dim
-        ):
-            raise ValueError(
-                "Environment rollout buffers have incompatible shapes."
-            )
-
-    combined = RolloutBuffer(
-        num_agents=template.num_agents,
-        obs_shape=template.share_obs.shape[1:],
-        action_shape=template.actions.shape[2:],
-        buffer_size=sum(buffer.step for buffer in populated_buffers),
-        device=device,
-        action_dim=template.action_dim,
+    reward_info = info.get(
+        "reward_info",
+        {},
     )
 
-    for source in populated_buffers:
-        for source_step in range(source.step):
-            combined.insert(
-                share_obs=source.share_obs[source_step],
-                obs=source.obs[source_step],
-                rnn_states=source.rnn_states[source_step],
-                rnn_states_critic=(
-                    source.rnn_states_critic[source_step]
-                ),
-                actions=source.actions[source_step],
-                action_log_probs=(
-                    source.action_log_probs[source_step]
-                ),
-                value_preds=source.value_preds[source_step],
-                rewards=source.rewards[source_step],
-                masks=source.masks[source_step + 1],
-                active_masks=source.active_masks[source_step + 1],
-                available_actions=(
-                    source.available_actions[source_step]
-                ),
-                candidate_target_features=(
-                    None
-                    if source.candidate_target_features is None
-                    else source.candidate_target_features[source_step]
-                ),
-                candidate_target_mask=(
-                    None
-                    if source.candidate_target_mask is None
-                    else source.candidate_target_mask[source_step]
-                ),
-            )
-            combined_step = combined.step - 1
-            combined.value_preds[combined_step] = (
-                source.value_preds[source_step]
-            )
-            combined.returns[combined_step] = (
-                source.returns[source_step]
-            )
+    if not isinstance(
+        reward_info,
+        dict,
+    ):
+        reward_info = {}
 
-    return combined
-
+    return {
+        "won": outcome == "won",
+        "lost": outcome == "lost",
+        "own_alive_count": (
+            info.get(
+                "own_alive_count"
+            )
+            if info.get(
+                "own_alive_count"
+            ) is not None
+            else reward_info.get(
+                "own_alive_count"
+            )
+        ),
+        "enemy_alive_count": (
+            info.get(
+                "enemy_alive_count"
+            )
+            if info.get(
+                "enemy_alive_count"
+            ) is not None
+            else reward_info.get(
+                "enemy_alive_count"
+            )
+        ),
+        "own_health_sum": float(
+            reward_info.get(
+                "own_health_sum",
+                0.0,
+            )
+        ),
+        "enemy_health_sum": float(
+            reward_info.get(
+                "enemy_health_sum",
+                0.0,
+            )
+        ),
+        "enemy_damage_done": float(
+            reward_info.get(
+                "enemy_damage_done",
+                0.0,
+            )
+        ),
+        "own_damage_taken": float(
+            reward_info.get(
+                "own_damage_taken",
+                0.0,
+            )
+        ),
+        "enemy_kills": int(
+            reward_info.get(
+                "enemy_kills",
+                0,
+            )
+        ),
+        "own_deaths": int(
+            reward_info.get(
+                "own_deaths",
+                0,
+            )
+        ),
+        "info_keys": sorted(
+            info.keys()
+        ),
+    }
 
 # ---------------------------------------------------------------------------
 # Configuration and logging
@@ -209,13 +286,18 @@ def load_training_config(
 def configure_logging(
     config: dict[str, Any],
     timestamp: str,
+    *,
+    experiment_directory: Path,
 ) -> None:
     logging_config = config.get(
         "logging",
         {},
     )
 
-    if not isinstance(logging_config, dict):
+    if not isinstance(
+        logging_config,
+        dict,
+    ):
         raise ValueError(
             "'logging' must be a JSON object."
         )
@@ -235,21 +317,18 @@ def configure_logging(
 
     if not isinstance(level, int):
         raise ValueError(
-            f"Invalid logging level: {level_name!r}"
+            f"Invalid logging level: "
+            f"{level_name!r}"
         )
 
-    log_directory = (
-        Path("src/train/experiments")
-        / config["run_name"]
-    )
-
-    log_directory.mkdir(
+    experiment_directory.mkdir(
         parents=True,
         exist_ok=True,
     )
 
-    log_path = log_directory / (
-        f"{config['run_name']}_{timestamp}.log"
+    log_path = (
+        experiment_directory
+        / f"Training_{timestamp}.log"
     )
 
     logging.basicConfig(
@@ -270,7 +349,10 @@ def configure_logging(
         {},
     )
 
-    if not isinstance(module_levels, dict):
+    if not isinstance(
+        module_levels,
+        dict,
+    ):
         raise ValueError(
             "'logging.modules' must be "
             "a JSON object."
@@ -290,11 +372,14 @@ def configure_logging(
             None,
         )
 
-        if not isinstance(module_level, int):
+        if not isinstance(
+            module_level,
+            int,
+        ):
             raise ValueError(
                 "Invalid logging level "
-                f"{module_level_name!r} for module "
-                f"{module_name!r}."
+                f"{module_level_name!r} for "
+                f"module {module_name!r}."
             )
 
         logging.getLogger(
@@ -467,16 +552,23 @@ def _save_checkpoint(
 
 
 def main(
-    config_path: Path | None = None,
+    run_name: str,
 ) -> None:
-    if config_path is None:
-        config_path = Path(
-            "src/train/experiments/3v3Test/"
-            "3v3Test.json"
-        )
+    paths = resolve_experiment_paths(
+        run_name
+    )
+
+    (
+        config,
+        training_config,
+        mappo_config,
+    ) = load_training_config(
+        paths.config_path
+    )
+
 
     config, training_config, mappo_config = load_training_config(
-        config_path
+        paths.config_path
     )
 
     timestamp = datetime.now().strftime(
@@ -486,6 +578,9 @@ def main(
     configure_logging(
         config=config,
         timestamp=timestamp,
+        experiment_directory=(
+            paths.experiment_directory
+        ),
     )
 
     logger.info("Starting training")
@@ -504,9 +599,7 @@ def main(
     )
 
     run_directory = (
-        Path("src/train/experiments")
-        / config["run_name"]
-        / "run"
+        paths.run_directory
     )
 
     run_directory.mkdir(
@@ -536,21 +629,33 @@ def main(
 
     logger.info(
         "run_name=%s",
-        config["run_name"],
+        paths.run_name,
+    )
+
+    logger.info(
+        "config_path=%s",
+        paths.config_path,
     )
     logger.info(
         "run_directory=%s",
-        run_directory,
+        paths.run_directory,
     )
 
     success = False
 
     pool = EnvironmentPool(
-        config_path
+        paths.config_path
     )
 
     try:
-        logger.info("Creating EnvironmentPool")
+
+        # ---------------------------------------------------------------
+        # Environment pool
+        # ---------------------------------------------------------------
+
+        logger.info(
+            "Creating EnvironmentPool"
+        )
 
         pool.initialize_environments()
 
@@ -1307,11 +1412,12 @@ def main(
                 step_count,
             )
             logger.info(
-                "Terminated: %s",
+                "Episode end: outcome=%s "
+                "terminated=%s truncated=%s",
+                final_step_info.get(
+                    "episode_outcome"
+                ),
                 terminated,
-            )
-            logger.info(
-                "Truncated: %s",
                 truncated,
             )
 
@@ -1323,29 +1429,40 @@ def main(
             logger.info("Own Damage Taken: %.4f", own_damage_taken)
             logger.info("Action Counts: %s", action_counts.tolist())
             logger.debug("Action Trace: %s", action_trace)
-            logger.info(
-                "Combined PPO Train Info: %s",
-                train_info,
-            )
-            logger.info(
+            logger.debug(
                 "Last Info Keys: %s",
                 last_info_keys,
             )
-            logger.info(
+            logger.debug(
                 "Final Step Info: %s",
                 final_step_info,
             )
             logger.info(
-                "Combined  Value Loss: %.6f",
+                "PPO: value_loss=%.6f "
+                "policy_loss=%.6f entropy=%.6f "
+                "actor_grad=%.3f critic_grad=%.3f "
+                "ratio=%.4f",
                 value_loss,
-            )
-            logger.info(
-                "Combined  Policy Loss: %.6f",
                 policy_loss,
-            )
-            logger.info(
-                "Combined  Entropy: %.6f",
                 entropy,
+                float(
+                    train_info.get(
+                        "actor_grad_norm",
+                        0.0,
+                    )
+                ),
+                float(
+                    train_info.get(
+                        "critic_grad_norm",
+                        0.0,
+                    )
+                ),
+                float(
+                    train_info.get(
+                        "ratio",
+                        0.0,
+                    )
+                ),
             )
 
             # -----------------------------------------------------------
@@ -1405,7 +1522,8 @@ def main(
     except Exception:
         logger.exception(
             "Exception occurred during "
-            "simulated 3v3 training."
+            "%s training.",
+            paths.run_name,
         )
         raise
 
@@ -1419,17 +1537,23 @@ def main(
 
         if success:
             print(
-                "Simulated 3v3 pawn training "
-                "complete!",
+                "Simulated %s training "
+                "complete!"
+                % paths.run_name,
                 flush=True,
             )
         else:
             print(
-                "Simulated 3v3 pawn training "
-                "aborted due to an error.",
+                "Simulated %s training "
+                "aborted due to an error."
+                % paths.run_name,
                 flush=True,
             )
 
 
 if __name__ == "__main__":
-    main()
+    arguments = parse_arguments()
+
+    main(
+        run_name=arguments.run_name,
+    )

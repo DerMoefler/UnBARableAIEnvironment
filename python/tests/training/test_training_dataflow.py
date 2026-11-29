@@ -2,6 +2,11 @@ from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from tests.src.helpers import (
+    IntegrationScenario,
+    create_scenario_config,
+    load_base_config,
+)
 
 import numpy as np
 import torch
@@ -10,6 +15,11 @@ import bar_ai
 from src.train import training
 from src.train.mappo import trainerargs
 from src.environment.stepinfo import StepInfo
+
+from src.environment.startscript_builder import (
+    EngineMode,
+    StartScriptConfig,
+)
 
 
 MOVEMENT_TARGET_ID = 4211
@@ -153,6 +163,13 @@ def test_training_dataflow_one_combined_mappo_update(
 
             self.current_team_id = (
                 self.unbarable_ai_team_ids[0]
+            )#
+
+            self.startscript_config = (
+                StartScriptConfig.from_config(
+                    config,
+                    mode=EngineMode.TRAINING,
+                )
             )
 
             self.observations = (
@@ -423,55 +440,59 @@ def test_training_dataflow_one_combined_mappo_update(
 
             return self.train_info
 
-    config_path = Path(
-        "src/train/experiments/3v3Test/"
-        "3v3Test.json"
+
+    run_name = "dataflow_test"
+
+    test_experiment_directory = (
+        tmp_path
+        / "experiments"
+        / run_name
     )
 
-    (
-        config,
-        training_config,
-        mappo_config,
-    ) = training.load_training_config(
-        config_path
+    test_config_path = (
+        test_experiment_directory
+        / "config.json"
     )
 
-    config = config.copy()
-    training_config = (
-        training_config.copy()
-    )
-    mappo_config = (
-        mappo_config.copy()
+    test_run_directory = (
+        test_experiment_directory
+        / "run"
     )
 
-    training_config["mappo"] = (
-        mappo_config
+
+    scenario = IntegrationScenario(
+        name=run_name,
+        self_play=False,
+        number_of_agents=len(
+            OWN_UNIT_IDS
+        ),
+        number_of_enemies=enemy_count,
+        number_of_engines=1,
+        maximum_steps=1,
     )
 
-    config["training"] = (
-        training_config
+    base_config = load_base_config()
+
+    config = create_scenario_config(
+        base_config=base_config,
+        scenario=scenario,
     )
 
-    run_name = (
-        "dataflow_test"
+    config["model_name"] = (
+        "r_mappo_latest.pt"
     )
 
-    config.update(
-        {
-            "run_name": run_name,
-            "device": "cpu",
-            "model_name": (
-                "r_mappo_latest.pt"
-            ),
-            "number_of_agents": 3,
-            "number_of_enemies": 3,
-            "action_dimension": 5,
-            "self_play": False,
-            "adapter": {
-                "position_scale": 1000.0,
-            },
-        }
-    )
+    config["adapter"] = {
+        "position_scale": 1000.0,
+    }
+
+    training_config = config[
+        "training"
+    ]
+
+    mappo_config = training_config[
+        "mappo"
+    ]
 
     training_config.update(
         {
@@ -491,12 +512,6 @@ def test_training_dataflow_one_combined_mappo_update(
             "learning_rate": 1e-4,
             "gamma": 0.99,
         }
-    )
-
-    test_run_directory = (
-        tmp_path
-        / run_name
-        / "run"
     )
 
     original_save_checkpoint = (
@@ -564,8 +579,29 @@ def test_training_dataflow_one_combined_mappo_update(
             )
         )
 
+        patches.enter_context(
+            patch.object(
+                training,
+                "resolve_experiment_paths",
+                return_value=(
+                    training.ExperimentPaths(
+                        run_name=run_name,
+                        experiment_directory=(
+                            test_experiment_directory
+                        ),
+                        config_path=(
+                            test_config_path
+                        ),
+                        run_directory=(
+                            test_run_directory
+                        ),
+                    )
+                ),
+            )
+        )
+
         training.main(
-            config_path=config_path
+            run_name=run_name
         )
 
     # ------------------------------------------------------------

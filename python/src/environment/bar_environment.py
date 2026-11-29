@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+import logging
 from typing import Any, Dict, Optional, Tuple, List
 from src.environment.engine_session import EngineSession, EngineSessionConfig
 from src.environment.episode_outcome import EpisodeOutcome, RUNNING_STATUSES, TRUNCATED_STATUSES
@@ -7,7 +8,9 @@ from src.environment.unit_data_memory import UnitMemory
 from src.environment.stepinfo import StepInfo
 from src.utils.logger_factory import get_file_logger, get_null_logger
 from src.environment.startscript_builder import StartScriptConfig
-from src.environment.engine_pool import EngineSessionPool
+from src.environment.startscript_builder import (
+    EngineMode,
+)
 
 import json
 import numpy as np
@@ -31,9 +34,9 @@ class BAR_Environment:
         max_episode_steps: int = 512,
         reward_config: Optional[RewardConfig] = None,
         startscript_config: Optional[StartScriptConfig] = None,
-        run_name: Optional[str] = None,
+        experiment_directory: Path | None = None,
         environment_id: int = 0,
-        action_dimension,
+        environment_log_level: int = logging.INFO,
     ):
         if max_episode_steps <= 0:
             raise ValueError(
@@ -47,18 +50,19 @@ class BAR_Environment:
             f"environment{environment_id}"
         )
 
-        if run_name is not None:
+        if experiment_directory is not None:
             timestamp = datetime.now().strftime(
                 "%Y-%m-%d_%H-%M-%S"
             )
 
             self.logger = get_file_logger(
                 logger_name,
-                Path(
-                    f"src/train/experiments/{run_name}/"
-                    f"{run_name}_environment"
+                experiment_directory
+                / (
+                    f"environment_id_"
                     f"{environment_id}_{timestamp}.log"
                 ),
+                level=environment_log_level,
             )
         else:
             self.logger = get_null_logger(
@@ -72,6 +76,8 @@ class BAR_Environment:
             startscript_config = (
                 StartScriptConfig() #TODO: later handled by engine pool
             )
+
+        self.startscript_config = startscript_config
 
         self.logger.info(
             "[REWARD CONFIG] Environment %s | "
@@ -99,15 +105,24 @@ class BAR_Environment:
         self.current_team_id = self.unbarable_ai_team_ids[0]
         self.current_team_index = 0
 
-        self.reward_calculators: Dict[
-            int,
-            RewardCalculator,
-        ] = {
+        match_team_ids = (              #TODO: later handled by engine pool
+            startscript_config.training_team_id,
+            startscript_config.opponent_team_id,
+        )
+
+        self.reward_calculators = {
             team_id: RewardCalculator(
                 training_team_id=team_id,
+                enemy_team_ids=tuple(
+                    other_team_id
+                    for other_team_id
+                    in match_team_ids
+                    if other_team_id != team_id
+                ),
                 config=reward_config,
             )
-            for team_id in self.unbarable_ai_team_ids
+            for team_id
+            in self.unbarable_ai_team_ids
         }
 
         self.reward_initialized_teams: set[int] = set()
@@ -125,6 +140,7 @@ class BAR_Environment:
         config_path: Path,
         engine_pool: EngineSessionPool,
         *,
+        mode: EngineMode = EngineMode.TRAINING,
         environment_id: int = 0,
         max_episode_steps: int | None = None,
     ) -> "BAR_Environment":
@@ -137,6 +153,10 @@ class BAR_Environment:
         config_path = Path(
             config_path
         ).expanduser().resolve()
+
+        experiment_directory = (
+            config_path.parent
+        )
 
         if not config_path.is_file():
             raise FileNotFoundError(
@@ -153,6 +173,14 @@ class BAR_Environment:
             )
 
         if not isinstance(
+            mode,
+            EngineMode,
+        ):
+            raise TypeError(
+                "mode must be an EngineMode."
+            )
+
+        if not isinstance(
             config,
             Mapping,
         ):
@@ -161,17 +189,7 @@ class BAR_Environment:
                 "be a JSON object."
             )
 
-        run_name = config.get(
-            "run_name"
-        )
-
-        if (
-            not isinstance(run_name, str)
-            or not run_name.strip()
-        ):
-            raise ValueError(
-                "'run_name' must be a non-empty string."
-            )
+        
 
         if max_episode_steps is None:
             training_config = config.get(
@@ -259,14 +277,66 @@ class BAR_Environment:
 
         startscript_config = (
             StartScriptConfig.from_config(
-                config
+                config,
+                mode=mode,
             )
         )
 
-        action_dimension = config.get(
-            "action_dimension"
+        logging_config = config.get(
+            "logging",
+            {},
+        )
+
+        if not isinstance(
+            logging_config,
+            Mapping,
+        ):
+            raise ValueError(
+                "'logging' must be a JSON object."
             )
-            
+
+        default_log_level_name = str(
+            logging_config.get(
+                "level",
+                "INFO",
+            )
+        ).upper()
+
+        module_levels = logging_config.get(
+            "modules",
+            {},
+        )
+
+        if not isinstance(
+            module_levels,
+            Mapping,
+        ):
+            raise ValueError(
+                "'logging.modules' must be a JSON object."
+            )
+
+        environment_log_level_name = str(
+            module_levels.get(
+                __name__,
+                default_log_level_name,
+            )
+        ).upper()
+
+        environment_log_level = getattr(
+            logging,
+            environment_log_level_name,
+            None,
+        )
+
+        if not isinstance(
+            environment_log_level,
+            int,
+        ):
+            raise ValueError(
+                "Invalid logging level for "
+                f"{__name__!r}: "
+                f"{environment_log_level_name!r}."
+            )
 
         return cls(
             engine_pool=engine_pool,
@@ -278,8 +348,9 @@ class BAR_Environment:
             startscript_config=(
                 startscript_config
             ),
-            run_name=run_name,
+            experiment_directory=experiment_directory,
             environment_id=environment_id,
+            environment_log_level=environment_log_level
         )
 
 

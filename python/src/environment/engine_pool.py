@@ -10,7 +10,10 @@ from typing import Callable, Mapping, Any
 
 import bar_ai
 from src.environment.engine_session import EngineSession, EngineSessionFactory
-from src.environment.startscript_builder import StartScriptConfig
+from src.environment.startscript_builder import (
+    EngineMode,
+    StartScriptConfig,
+)
 
 class SessionState(Enum):
     """
@@ -334,9 +337,14 @@ class EngineSessionPool:
     def from_config(
         cls,
         config: Mapping[str, Any],
+        *,
+        mode: EngineMode = EngineMode.TRAINING,
     ) -> "EngineSessionPool":
         startscript_config = (
-            StartScriptConfig.from_config(config)
+            StartScriptConfig.from_config(
+                config,
+                mode=mode,
+            )
         )
 
         if startscript_config.self_play:

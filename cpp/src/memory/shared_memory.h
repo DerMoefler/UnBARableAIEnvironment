@@ -125,6 +125,8 @@ public:
         m_idAllocator.setUsedIds(
             std::set<id::id_t>(serializableIds.begin(), serializableIds.end()));
         change |= oldAllocator != m_idAllocator;
+        SPDLOG_LOGGER_DEBUG(detail::shmLogger, "Updated shared-memory \"{}\". Changes detected: {}",
+                            getName(), change);
         return change;
     }
 
@@ -161,7 +163,8 @@ public:
      * \throws std::out_of_range if serializableId is outside of the range.
      */
     ValueVariant read(id::id_t serializableId) const {
-        // std::cout << "SharedMemory::read\n";
+        SPDLOG_LOGGER_TRACE(detail::shmLogger, "Attempting to read Serializable with ID={}",
+                            serializableId);
         const LayoutVariant& layout = getLayoutVariant(serializableId);
 
         return std::visit([&](auto&& layout) -> ValueVariant { return readImpl(&layout); }, layout);
@@ -346,10 +349,14 @@ private:
     LayoutVariant buildLayout(const id::id_t mainSegmentId, const id::id_t typeIndex) {
         if (typeIndex == i + 1) {
             using Serializable = std::tuple_element_t<i, std::tuple<SupportedTypes...>>;
-            Serializable value{};
             serialization::Layout<Serializable> layout{};
-            layout.template update<ShmContext>(ShmLayoutUpdateContext<Serializable, T>{
-                &layout, m_sharedMemoryImpl, mainSegmentId});
+            if constexpr (serialization::TrivialSerializable<Serializable>) {
+                layout.setSegmentId(mainSegmentId);
+            }
+            else {
+                layout.template update<ShmContext>(ShmLayoutUpdateContext<Serializable, T>{
+                    &layout, m_sharedMemoryImpl, mainSegmentId});
+            }
             return layout;
         }
         if constexpr (i + 1 < sizeof...(SupportedTypes)) {
@@ -386,16 +393,16 @@ private:
         layout->visitChildLayoutsByInlining(funcBase, funcRecursive);
     }
 
-    template <serialization::detail::FundamentalSerializable S>
+    template <serialization::TrivialSerializable S>
     void writeOnCreation(const S& value, serialization::Layout<S>* layout) {
         std::size_t segmentId = layout->getSegmentId().value();
-        auto serialized = serialization::SerializeInformation<S>::serialize(value);
+        auto serialized = serialization::serialize<S>(value);
         m_sharedMemoryImpl.appendToSegment(segmentId, serialized);
         return;
     }
 
     template <serialization::Serializable S>
-        requires(not serialization::detail::FundamentalSerializable<S>)
+        requires(not serialization::TrivialSerializable<S>)
     void writeOnCreation(const S& value, serialization::Layout<S>* layout) {
         // std::cout << "SharedMemory<...>::writeOnCreation\n";
         size_t segmentId = layout->getSegmentId().value();
@@ -457,7 +464,21 @@ private:
         layout->visitNodesByInlining(funcBase, funcRecursive);
     }
 
+    template <serialization::TrivialSerializable S>
+    S readImpl(const serialization::Layout<S>* layout) const {
+        constexpr std::size_t serializableSize =
+            serialization::getSerializableSize(std::type_identity<S>{});
+
+        assert(layout->getSegmentId().has_value() && "Layout must have an ID here.");
+        const auto serialized = m_sharedMemoryImpl.readSegment(layout->getSegmentId().value());
+        assert(serialized.size() == serializableSize && "Wrong size for Serializable.");
+        const std::span<const std::byte, serializableSize> serializedView{serialized.data(),
+                                                                          serializableSize};
+        return serialization::deserialize<S>(serializedView);
+    }
+
     template <serialization::Serializable S>
+        requires(not serialization::TrivialSerializable<S>)
     S readImpl(const serialization::Layout<S>* layout) const {
         using Layout = serialization::Layout<S>;
         using SI = typename Layout::SI;
@@ -465,12 +486,12 @@ private:
         using Context = ShmReadContext<ValueType, T>;
 
         if constexpr (Context::c_is_fully_deserializable) {
-            // std::cout << "SharedMemory::readImpl: Fully deserializable\n";
+            SPDLOG_LOGGER_TRACE(detail::shmLogger, "(Base Case) Fully deserializable");
             Context context{layout, m_sharedMemoryImpl, {}};
             return context.deserialize();
         }
         else {
-            // std::cout << "SharedMemory::readImpl: Not fully deserializable (recursing)\n";
+            SPDLOG_LOGGER_TRACE(detail::shmLogger, "(Recursive Case) Not fully deserializable");
             using ConstructibleFields = typename Context::ConstructibleFields;
             using ConstructibleValueTypes = typename Context::ConstructibleValueTypes;
             using ConstructiblesTuple = typename Context::ConstructiblesTuple;
