@@ -690,18 +690,12 @@ def main(
 
         reference_team_id = unbarable_ai_team_ids[0]
 
-        startscript_config = ( #TODO: delete this when engine pool comes
-            StartScriptConfig.from_config(
-                config
-            )
-        )
-
         number_of_agents = (
-            startscript_config.number_of_agents #TODO: startscript config as a member of engine pool so you can read it from there
+            environment.startscript_config.number_of_agents 
         )
 
         number_of_enemies = (
-            startscript_config.number_of_enemies #TODO: startscript config as a member of engine pool so you can read it from there
+            environment.startscript_config.number_of_enemies 
         )
 
         shared_max_enemy_slots = max(

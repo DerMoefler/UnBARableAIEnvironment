@@ -15,6 +15,11 @@ import bar_ai
 from src.train import training
 from src.train.mappo import trainerargs
 
+from src.environment.startscript_builder import (
+    EngineMode,
+    StartScriptConfig,
+)
+
 
 MOVEMENT_TARGET_ID = 4211
 
@@ -137,6 +142,13 @@ def test_training_dataflow_one_combined_mappo_update(
 
             self.current_team_id = (
                 self.unbarable_ai_team_ids[0]
+            )#
+
+            self.startscript_config = (
+                StartScriptConfig.from_config(
+                    config,
+                    mode=EngineMode.TRAINING,
+                )
             )
 
             self.observations = (
