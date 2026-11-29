@@ -1,0 +1,74 @@
+{
+    "device"                : "auto",
+    "model_name"            : "20v20diffUnits.pt",
+
+    "action_dimension"      : 5,
+    "self_play"             : false,
+
+    "reward": {
+        "damage_enemy_coef": 0.02,
+        "damage_own_coef": 0.02,
+        "enemy_kill": 0.75,
+        "own_death": 0.75,
+        "win": 10.0,
+        "loss": 10.0,
+        "time_penalty": 0.001,
+        "clip_min": -10.0,
+        "clip_max": 10.0
+    },
+    
+    "training": {
+        "continue_training"     : false,
+        "buffer_size"           : 10002,
+        "mini_batch"            : 4,
+        "episodes"              : 1000,
+        "number_of_environments": 1,
+        "number_of_engines"     : 1,
+        "save_every_x_episode"  : 100,
+        "maximum_steps"         : 10000,
+        "mappo": {
+            "learning_rate": 1e-4,
+            "gamma": 0.999
+        }
+    },
+
+    "adapter": {
+        "position_scale": 1000.0
+    },
+
+    "engine": {
+        "spawn_spacing": 100,
+
+        "units": {
+            "own": {
+                "armpw": 8,
+                "armrock": 6,
+                "armham": 4,
+                "armwar": 2
+            },
+            "enemy": {
+                "corak": 6,
+                "corstorm": 6,
+                "corthud": 6,
+                "corlevlr": 2
+            }
+        },
+
+        "ai_options": {
+            "update_interval_frames": 4,
+            "move_step_size": 150.0,
+            "first_update_frame": 2
+        }
+    },
+
+
+    "logging": {
+        "level": "INFO",
+        "modules": {
+            "src.environment.bar_environment": "INFO",
+            "src.environment.unit_data_memory": "INFO",
+            "src.environment.engine_session": "INFO"
+        }
+    }
+
+}
