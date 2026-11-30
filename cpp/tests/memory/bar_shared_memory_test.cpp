@@ -109,6 +109,29 @@ TEST(BarSharedMemoryTest, 100vs100) {
     auto shm = BarSharedMemory::create(name, status, connection, numUnits, numUnits);
 
     // Some random operations
+    auto openShm = BarSharedMemory::open(name);
+    // auto unitIds = openShm.getIdsForType(std::type_identity<BarSharedMemory::UnitDataOpt>{});
+    // EXPECT_EQ(unitIds.size(), 2 * numUnits);
+
+    BarSharedMemory::remove(name);
+}
+
+/**
+ * The issue is essentially that 10vs100 requires extending the segment table at position 4079 or
+ * something like that. Since the segment table makes the shm grow larger than 4096 bytes, it needs
+ * size extension. Previously however, the new segment table was first written and then the size
+ * extension happened. This is fixed now (I hope).
+ */
+TEST(BarSharedMemoryTest, 10vs100) {
+    constexpr std::string_view name = "/shm-bar-10vs100";
+    constexpr EngineStatus status = EngineStatus::RUNNING;
+    constexpr GrpcConnection connection{50000};
+    constexpr std::size_t numAllyUnits = 10;
+    constexpr std::size_t numEnemyUnits = 100;
+
+    auto shm = BarSharedMemory::create(name, status, connection, numAllyUnits, numEnemyUnits);
+
+    // Some random operations
     std::cout << "Before open" << std::endl;
     auto openShm = BarSharedMemory::open(name);
     std::cout << "After open" << std::endl;
