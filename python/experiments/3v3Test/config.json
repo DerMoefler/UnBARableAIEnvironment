@@ -39,6 +39,10 @@
     "engine": {
         "spawn_spacing": 80,
 
+        "human_player": {
+            "name": "LukasOskar"
+        },
+
         "units": {
             "own": {
                 "armpw": 3

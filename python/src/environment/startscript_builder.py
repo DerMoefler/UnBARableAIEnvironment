@@ -261,25 +261,8 @@ class StartScriptConfig:
             config_path="engine.units.enemy",
         )
 
-        ai_config = engine_config.get("ai_options", {})
-        human_config = engine_config.get("human_player", {})
         training_config = config.get("training", {})
 
-        raw_mode = engine_config.get(
-            "mode",
-            EngineMode.TRAINING.value,
-        )
-
-        try:
-            mode = EngineMode(raw_mode)
-        except ValueError as exc:
-            allowed_modes = ", ".join(
-                mode.value for mode in EngineMode
-            )
-            raise ValueError(
-                f"Invalid engine.mode {raw_mode!r}. "
-                f"Allowed values: {allowed_modes}"
-            ) from exc
 
         startscript_config = cls(
             mode=mode,
