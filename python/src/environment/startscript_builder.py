@@ -155,6 +155,21 @@ class StartScriptConfig:
             in self.enemy_units
         )
 
+    @property
+    def unit_def_names(
+        self,
+    ) -> tuple[str, ...]:
+        return tuple(
+            sorted(
+                {
+                    unit_name
+                    for unit_name, _ in (
+                        self.own_units + self.enemy_units
+                    )
+                }
+            )
+        )
+
 
     @property
     def own_unit_names(
@@ -497,7 +512,20 @@ class StartScriptBuilder:
 
         return destination
 
+    def _format_unit_def_names(self) -> str:
+        return "|".join(
+            self.cfg.unit_def_names
+        ).replace(
+            "\\",
+            "\\\\",
+        ).replace(
+            '"',
+            '\\"',
+        )
+
     def _common_sections(self) -> str:
+        unit_def_names = self._format_unit_def_names()
+
         return f"""\
     [allyTeam0]
     {{
@@ -549,6 +577,7 @@ class StartScriptBuilder:
             unbarable_update_interval_frames = {self.cfg.update_interval_frames};
             unbarable_move_step_size = {self.cfg.move_step_size};
             unbarable_first_update_frame = {self.cfg.first_update_frame};
+            unbarable_unit_def_names = "{unit_def_names}";
         }}
     }}
 """
@@ -560,6 +589,8 @@ class StartScriptBuilder:
         In self-play mode, team 1 is controlled by another UnBARableAI
         instance. Otherwise, SimpleAI remains the opponent.
         """
+        unit_def_names = self._format_unit_def_names()
+
         if not self.cfg.self_play:
             return f"""\
     [ai1]
@@ -587,6 +618,7 @@ class StartScriptBuilder:
             unbarable_update_interval_frames = {self.cfg.update_interval_frames};
             unbarable_move_step_size = {self.cfg.move_step_size};
             unbarable_first_update_frame = {self.cfg.first_update_frame};
+            unbarable_unit_def_names = "{unit_def_names}";
         }}
     }}
 """

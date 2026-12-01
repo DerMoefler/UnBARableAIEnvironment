@@ -152,11 +152,11 @@ class RewardCalculator:
     
             return {
                 "own_health_sum": float(sum(
-                    max(0.0, float(unit.health))
+                    self._health_units(unit)
                     for unit in own_alive
                 )),
                 "enemy_health_sum": float(sum(
-                    max(0.0, float(unit.health))
+                    self._health_units(unit)
                     for unit in remembered_enemy_alive
                 )),
                 "own_alive_count": len(own_alive),
@@ -193,3 +193,9 @@ class RewardCalculator:
             "raw_reward": float(raw_reward),
             "clipped_reward": float(clipped_reward),
         }
+
+    @staticmethod
+    def _health_units(unit: bar_ai.UnitData) -> float:
+        """Remaining health as a fraction of max health (unit equivalents)."""
+        max_health = max(1.0, float(unit.max_health))
+        return min(1.0, max(0.0, float(unit.health)) / max_health)

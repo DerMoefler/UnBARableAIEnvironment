@@ -127,6 +127,7 @@ PYBIND11_MODULE(bar_ai, m) {
         .def("update_action", &BarSharedMemory::updateAction, py::arg("action_serializable_id"),
              py::arg("action"))
         .def("get_engine_status", &BarSharedMemory::getEngineStatus)
+        .def("get_unit_def_ids", &BarSharedMemory::getUnitDefIds)
         .def("read_all_units",
              [](const BarSharedMemory& shm) -> std::vector<UnitData> {
                  auto unitOpts = shm.readAll<BarSharedMemory::UnitDataOpt>();

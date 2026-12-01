@@ -1,5 +1,6 @@
 #include "../../include/UnBARableAI/bar_shared_memory.h"
 
+#include <algorithm>
 #include <format>
 #include <magic_enum/magic_enum.hpp>
 #include <spdlog/spdlog.h>
@@ -26,8 +27,11 @@ BarSharedMemory BarSharedMemory::create(const std::string_view name, const Engin
     const std::size_t numSerializables = 1 + initialNumAllyUnits * 2 + initialNumEnemyUnits;
     auto impl = Impl::create(name, numSerializables);
     // 0. Engine Status
-    const EngineInformation information = {
-        .engineStatus = status, .grpcConnection = connection, .isTruncated = false};
+    const EngineInformation information = {.engineStatus = status,
+                                           .grpcConnection = connection,
+                                           .isTruncated = false,
+                                           .unitDefIds = {},
+                                           .unitDefIdCount = 0};
     const auto engineInformationId = impl.write<EngineInformation>(information);
     throwOnInvalidId(c_engine_information_id, engineInformationId, "EngineInformation");
     // 1. Ally units
@@ -145,6 +149,34 @@ void BarSharedMemory::setTruncated(const bool isTruncated) {
 bool BarSharedMemory::isTruncated(void) const {
     const auto information = getEngineInformation();
     return information.isTruncated;
+}
+
+void BarSharedMemory::setUnitDefIds(const std::vector<std::uint32_t>& unitDefIds) {
+    if (unitDefIds.size() > EngineInformation::c_max_unit_def_ids) {
+        throw std::length_error(
+            "The configured unit definition roster exceeds the shared-memory capacity of " +
+            std::to_string(EngineInformation::c_max_unit_def_ids) + ".");
+    }
+
+    auto information = getEngineInformation();
+    if (information.unitDefIdCount == unitDefIds.size() &&
+        std::equal(unitDefIds.begin(), unitDefIds.end(), information.unitDefIds.begin())) {
+        return;
+    }
+    information.unitDefIds.fill(0);
+    std::copy(unitDefIds.begin(), unitDefIds.end(), information.unitDefIds.begin());
+    information.unitDefIdCount = static_cast<std::uint32_t>(unitDefIds.size());
+    m_sharedMemory.updateSerializable(c_engine_information_id, information);
+}
+
+std::vector<std::uint32_t> BarSharedMemory::getUnitDefIds(void) const {
+    const auto information = getEngineInformation();
+    if (information.unitDefIdCount > EngineInformation::c_max_unit_def_ids) {
+        throw std::runtime_error(
+            "The shared-memory unit definition count exceeds its configured capacity.");
+    }
+    return {information.unitDefIds.begin(),
+            information.unitDefIds.begin() + information.unitDefIdCount};
 }
 
 int BarSharedMemory::getOwnTeamId() { return resolveOwnTeamId(); }

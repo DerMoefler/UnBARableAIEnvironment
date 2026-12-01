@@ -727,9 +727,29 @@ def main(
                     f"got {type(initial_step_info).__name__}."
                 )
 
-            detected_unit_def_ids = (
-                RMAPPOObservationAdapter.discover_unit_def_ids(
-                    initial_observation
+            engine_unit_def_ids = initial_step_info.get(
+                "unit_def_ids"
+            )
+            if (
+                not isinstance(engine_unit_def_ids, (list, tuple))
+                or not engine_unit_def_ids
+            ):
+                raise ValueError(
+                    "The initial engine info must include the configured "
+                    "unit_def_ids for both teams."
+                )
+
+            detected_unit_def_ids = tuple(
+                sorted(
+                    set(
+                        RMAPPOObservationAdapter.discover_unit_def_ids(
+                            initial_observation
+                        )
+                    )
+                    | {
+                        int(unit_def_id)
+                        for unit_def_id in engine_unit_def_ids
+                    }
                 )
             )
             adapter_config["unit_def_ids"] = list(
@@ -740,7 +760,8 @@ def main(
                 initial_step_info,
             )
             logger.info(
-                "Auto-discovered unit_def_ids from initial observation: %s",
+                "Auto-discovered unit_def_ids from configured rosters and "
+                "initial observation: %s",
                 detected_unit_def_ids,
             )
 

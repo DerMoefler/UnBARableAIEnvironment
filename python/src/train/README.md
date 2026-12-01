@@ -170,9 +170,12 @@ The adapter appends one one-hot feature for each configured `unit_def_id`,
 plus one final feature for unrecognized IDs. Thus, with `K` IDs, the own-unit
 width is `8 + K + 1` and each ally/enemy slot is `9 + K + 1`.
 
-If `unit_def_ids` is empty, training collects the sorted IDs from the first
-engine observation before creating the policy and reuses that observation for
-episode 1. IDs first appearing later use the unknown column. Checkpoints store
+If `unit_def_ids` is empty, the start script passes the configured unit names
+for both teams to the engine AI. The AI resolves those names to definition IDs
+and publishes the roster through shared memory; training combines that roster
+with IDs in the first observation before creating the policy, then reuses that
+observation for episode 1. This includes enemy types that are not initially
+visible. IDs first appearing later use the unknown column. Checkpoints store
 the discovered IDs; `play_against_human` reads them from the checkpoint when
 the config list is empty. A non-empty config list explicitly fixes the
 vocabulary. Keep its order stable when resuming from a checkpoint.

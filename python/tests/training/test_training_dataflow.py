@@ -182,6 +182,10 @@ def test_training_dataflow_one_combined_mappo_update(
                 self.observations,
                 {
                     "simulated": True,
+                    "unit_def_ids": [
+                        102,
+                        303,
+                    ],
                     "current_team_id": (
                         self.current_team_id
                     ),
@@ -545,7 +549,7 @@ def test_training_dataflow_one_combined_mappo_update(
             run_name=run_name
         )
 
-    assert config["adapter"]["unit_def_ids"] == [102]
+    assert config["adapter"]["unit_def_ids"] == [102, 303]
 
     # ------------------------------------------------------------
     # Environment assertions

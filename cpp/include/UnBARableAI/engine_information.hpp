@@ -1,6 +1,10 @@
 #ifndef ENGINE_INFORMATION_H_
 #define ENGINE_INFORMATION_H_
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
 #include "UnBARableAI/engine_status.h"
 #include "UnBARableAI/grpc_connection.hpp"
 
@@ -13,6 +17,9 @@ namespace UnBARableAINS {
  * explicit serialization functionality using getFieldOffset and serializing the field manually.
  */
 struct EngineInformation {
+    /// Fixed capacity keeps this record compatible with in-place shared-memory updates.
+    static constexpr std::size_t c_max_unit_def_ids = 1024;
+
     bool operator==(const EngineInformation& other) const = default;
     /// \brief \ref EngineStatus.
     EngineStatus engineStatus;
@@ -29,6 +36,9 @@ struct EngineInformation {
      * episode's EVENT_INIT.
      */
     bool isTruncated;
+    /// \brief Unit definition IDs configured for both teams in this match.
+    std::array<std::uint32_t, c_max_unit_def_ids> unitDefIds{};
+    std::uint32_t unitDefIdCount = 0;
 };
 
 }  // namespace UnBARableAINS

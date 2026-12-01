@@ -24,6 +24,7 @@ from dataclasses import dataclass
 class EngineSnapshot:
     units: List[bar_ai.UnitData]
     status: bar_ai.EngineStatus
+    unit_def_ids: List[int]
 
 class BAR_Environment:
     def __init__(
@@ -420,6 +421,7 @@ class BAR_Environment:
                 if outcome is not None
                 else None
             ),
+            "unit_def_ids": snapshot.unit_def_ids,
         }
 
         return observation, info
@@ -701,10 +703,12 @@ class BAR_Environment:
 
         units =  shared_memory.read_all_units()
         status = shared_memory.get_engine_status()
+        unit_def_ids = shared_memory.get_unit_def_ids()
 
         return EngineSnapshot(
             units=units,
             status=status,
+            unit_def_ids=unit_def_ids,
         )
 
     def _evaluate_engine_status(

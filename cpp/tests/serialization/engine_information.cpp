@@ -8,7 +8,14 @@ using namespace UnBARableAINS;
 using namespace serialization;
 
 static_assert(Serializable<EngineInformation>, "EngineInformation cannot be properly serialized");
-constexpr EngineInformation engineInformation{EngineStatus::RUNNING, GrpcConnection{12345}, true};
+static_assert(TrivialSerializable<EngineInformation>,
+              "EngineInformation must support in-place shared-memory updates");
+constexpr EngineInformation engineInformation{
+    .engineStatus = EngineStatus::RUNNING,
+    .grpcConnection = GrpcConnection{12345},
+    .isTruncated = true,
+    .unitDefIds = {120, 173, 384},
+    .unitDefIdCount = 3};
 constexpr auto serializedEngineInformation = serialize<EngineInformation>(engineInformation);
 constexpr auto deserializedEngineInformation =
     deserialize<EngineInformation>(serializedEngineInformation);

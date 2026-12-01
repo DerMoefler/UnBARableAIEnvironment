@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <random>
 #include <string_view>
@@ -252,6 +253,12 @@ public:
 
     /// \brief Getter for isTruncated flag.
     bool isTruncated(void) const;
+
+    /// \brief Sets IDs for all unit definitions configured for this match.
+    void setUnitDefIds(const std::vector<std::uint32_t>& unitDefIds);
+
+    /// \brief Gets IDs for all unit definitions configured for this match.
+    std::vector<std::uint32_t> getUnitDefIds(void) const;
 
     /**
      * \brief Reads all stored values of the requested type.

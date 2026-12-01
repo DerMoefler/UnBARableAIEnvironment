@@ -40,6 +40,21 @@ TEST(BarSharedMemoryTest, Truncated) {
     BarSharedMemory::remove(name);
 }
 
+TEST(BarSharedMemoryTest, UnitDefIds) {
+    constexpr std::string_view name = "/shm-bar-unit-def-ids";
+    constexpr EngineStatus status = EngineStatus::RUNNING;
+    constexpr GrpcConnection connection{50000};
+    constexpr std::size_t numUnits = 1;
+    const std::vector<std::uint32_t> unitDefIds{120, 173, 384, 474};
+
+    auto shm = BarSharedMemory::create(name, status, connection, numUnits, numUnits);
+    shm.setUnitDefIds(unitDefIds);
+
+    EXPECT_EQ(unitDefIds, shm.getUnitDefIds());
+
+    BarSharedMemory::remove(name);
+}
+
 TEST(BarSharedMemoryTest, InitialObservation) {
     constexpr std::string_view name = "/shm-bar-initial-observation";
     constexpr EngineStatus status = EngineStatus::RUNNING;
