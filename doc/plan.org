@@ -18,17 +18,23 @@ SCHEDULED: <2026-11-28 Sa 13:15>
 *** RESOLVED Tutorial für Connection und Internet, sshs keys und so :ron:
 ** Meeting 2
 SCHEDULED: <2026-11-30 Mon 12:00>
-*** OPEN Truncated muss an Engine kommuniziert werden :ron:
-*** OPEN 100vs100 Pawns (vorbohren) :ron:
-*** OPEN 10vs10 Pawns :lennart:
-*** OPEN (10vs11) / 20vs23 Pawns :lennart:
-*** OPEN 20vs20 mit verschiedenen Units :dorian:
-*** OPEN Parallelisierung fertig oder abbruch :lukas:
+*** RESOLVED Truncated muss an Engine kommuniziert werden :ron:
+*** DROPPED 100vs100 Pawns (vorbohren) :ron:
+98% Winrate (138/140)
+*** REWORK 10vs10 Pawns :lennart:
+*** REWORK (10vs11) / 20vs23 Pawns :lennart:
+*** REWORK 20vs20 mit verschiedenen Units :dorian:
+*** RESOLVED Play against human wie Training aufrufen :dorian:
+*** RESOLVED Parallelisierung fertig oder abbruch :lukas:
+Funktioniert nicht für self-play, bleibt auf branch und kann für non-self-play benutzt werden.
 ** Meeting 3 vor Ort (hoffentlich mit Henseler)
-SCHEDULED: <2026-12-01 Tue 10:00>
-*** 100vs100 Pawns
-*** Vorschlag für Stand
-*** (Map mit Hügeln für neue Szenarios)
+SCHEDULED: <2026-12-01 Tue 09:00>
+*** OPEN 10vs100 (mid-tier vs pawns) gegen SimpleAI lokal
+*** OPEN 20vs20 mit verschiedenen Units gegen SimpleAI (hat stärkere units) lokal :dorian:
+*** OPEN 10vs10 Pawns (gegen Simple AI, später self-play) lokal :lennart:
+*** OPEN (10vs11) / 20vs23 Pawns (gegen Simple AI) auf UnBARable-server :lukas:
+*** OPEN Vorschlag für Stand / Plakat :ron:dorian:lukas:lennart:
+*** OPEN (Map mit Hügeln für neue Szenarios) :lukas:
 ** Meeting 4
 SCHEDULED: <2026-12-04 Fri 18:00>
 *** Fertiges, ausgedrucktes Plakat

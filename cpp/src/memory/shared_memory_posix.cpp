@@ -335,8 +335,8 @@ void SharedMemoryPosix::release(void) {
 
 void SharedMemoryPosix::extendSegmentTable(void) {
     auto newPartialTable = m_segmentTable.extend();
-    write(newPartialTable, newPartialTable.getOffset());
     increaseSizeIfNecessary();
+    write(newPartialTable, newPartialTable.getOffset());
 
     // Inline solution to update only the header and not the entire table on extension
     using PartialTableSI = serialization::SerializeInformation<PartialSegmentTable>;
