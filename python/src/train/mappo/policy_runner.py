@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -54,7 +55,8 @@ class MAPPOPolicyRunner:
         action_dim: int,
         obs_dim: int,
         target_feature_dim: int,
-        share_obs_dim: int
+        share_obs_dim: int,
+        unit_def_ids: Sequence[int] = (),
     ) -> None:
         self.policy = policy
         self.device = torch.device(device)
@@ -65,6 +67,10 @@ class MAPPOPolicyRunner:
             target_feature_dim
         )
         self.share_obs_dim = share_obs_dim
+        self.unit_def_ids = tuple(
+            int(unit_def_id)
+            for unit_def_id in unit_def_ids
+        )
 
     @classmethod
     def from_config(
@@ -111,7 +117,17 @@ class MAPPOPolicyRunner:
             action_dim=action_dim,
             obs_dim=obs_dim,
             target_feature_dim=target_feature_dim,
-            share_obs_dim=share_obs_dim
+            share_obs_dim=share_obs_dim,
+            unit_def_ids=tuple(
+                int(unit_def_id)
+                for unit_def_id in config.get(
+                    "adapter",
+                    {},
+                ).get(
+                    "unit_def_ids",
+                    (),
+                )
+            ),
         )
 
     def act(
@@ -431,6 +447,44 @@ class MAPPOPolicyRunner:
 
         return int(
             checkpoint.get("episode", 0)
+        )
+
+    @staticmethod
+    def read_unit_def_ids(
+        checkpoint_path: Path,
+    ) -> tuple[int, ...]:
+        checkpoint_path = Path(checkpoint_path)
+        if not checkpoint_path.is_file():
+            raise FileNotFoundError(
+                f"Checkpoint not found: {checkpoint_path}"
+            )
+
+        checkpoint = torch.load(
+            checkpoint_path,
+            map_location="cpu",
+            weights_only=True,
+        )
+        if not isinstance(checkpoint, dict):
+            raise ValueError(
+                "Checkpoint must contain a dictionary: "
+                f"{checkpoint_path}"
+            )
+
+        checkpoint_unit_def_ids = checkpoint.get(
+            "unit_def_ids"
+        )
+        if not isinstance(
+            checkpoint_unit_def_ids,
+            (list, tuple),
+        ):
+            raise ValueError(
+                "Checkpoint is missing valid unit_def_ids metadata: "
+                f"path={checkpoint_path}."
+            )
+
+        return tuple(
+            int(unit_def_id)
+            for unit_def_id in checkpoint_unit_def_ids
         )
 
     def set_training_mode(self) -> None:
@@ -828,6 +882,27 @@ class MAPPOPolicyRunner:
                     f"expected={expected_value}, "
                     f"path={checkpoint_path}."
                 )
+
+        checkpoint_unit_def_ids = checkpoint.get(
+            "unit_def_ids"
+        )
+        if not isinstance(
+            checkpoint_unit_def_ids,
+            (list, tuple),
+        ):
+            raise ValueError(
+                "Checkpoint is missing valid unit_def_ids metadata: "
+                f"path={checkpoint_path}."
+            )
+
+        if tuple(checkpoint_unit_def_ids) != self.unit_def_ids:
+            raise ValueError(
+                "Checkpoint unit_def_ids do not match "
+                "the current feature encoding: "
+                f"checkpoint={tuple(checkpoint_unit_def_ids)}, "
+                f"expected={self.unit_def_ids}, "
+                f"path={checkpoint_path}."
+            )
 
         required_states = (
             "actor_state_dict",

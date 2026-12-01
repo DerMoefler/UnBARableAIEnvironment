@@ -545,6 +545,8 @@ def test_training_dataflow_one_combined_mappo_update(
             run_name=run_name
         )
 
+    assert config["adapter"]["unit_def_ids"] == [102]
+
     # ------------------------------------------------------------
     # Environment assertions
     # ------------------------------------------------------------

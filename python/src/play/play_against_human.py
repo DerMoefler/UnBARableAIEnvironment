@@ -408,6 +408,18 @@ def main(run_name: str) -> None:
             f"{checkpoint_path}"
         )
 
+    adapter_config = config.get("adapter")
+    if not isinstance(adapter_config, dict):
+        raise ValueError(
+            "Configuration must contain an 'adapter' object."
+        )
+    if not adapter_config.get("unit_def_ids", []):
+        adapter_config["unit_def_ids"] = list(
+            MAPPOPolicyRunner.read_unit_def_ids(
+                checkpoint_path
+            )
+        )
+
     device = select_device(
         config
     )

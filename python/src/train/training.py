@@ -444,6 +444,8 @@ def _save_checkpoint(
         "episode": int(episode),
         "obs_dim": int(adapter.obs_dim),
         "share_obs_dim": int(adapter.share_obs_dim),
+        "unit_def_ids": list(adapter.unit_def_ids),
+        "health_scale": float(adapter.health_scale),
         "action_dim": int(
             adapter.action_dim
         ),
@@ -699,6 +701,49 @@ def main(
             environment.startscript_config.number_of_enemies 
         )
 
+        initial_episode: tuple[
+            dict[str, Any],
+            dict[str, Any],
+        ] | None = None
+        adapter_config = config.get("adapter")
+        if not isinstance(adapter_config, dict):
+            raise ValueError(
+                "Configuration must contain an 'adapter' object."
+            )
+
+        if not adapter_config.get("unit_def_ids", []):
+            initial_observation, initial_step_info = (
+                environment.reset()
+            )
+            if not isinstance(initial_observation, dict):
+                raise TypeError(
+                    "BAR_Environment.reset() must return the observation "
+                    "as a dictionary, got "
+                    f"{type(initial_observation).__name__}."
+                )
+            if not isinstance(initial_step_info, dict):
+                raise TypeError(
+                    "BAR_Environment.reset() must return info as a dictionary, "
+                    f"got {type(initial_step_info).__name__}."
+                )
+
+            detected_unit_def_ids = (
+                RMAPPOObservationAdapter.discover_unit_def_ids(
+                    initial_observation
+                )
+            )
+            adapter_config["unit_def_ids"] = list(
+                detected_unit_def_ids
+            )
+            initial_episode = (
+                initial_observation,
+                initial_step_info,
+            )
+            logger.info(
+                "Auto-discovered unit_def_ids from initial observation: %s",
+                detected_unit_def_ids,
+            )
+
         shared_max_enemy_slots = max(
             number_of_agents,
             number_of_enemies,
@@ -947,7 +992,11 @@ def main(
             # Reset
             # -----------------------------------------------------------
 
-            obs_raw, step_info = environment.reset()
+            if initial_episode is None:
+                obs_raw, step_info = environment.reset()
+            else:
+                obs_raw, step_info = initial_episode
+                initial_episode = None
 
             if not isinstance(obs_raw, dict):
                 raise TypeError(

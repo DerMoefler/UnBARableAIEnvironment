@@ -33,7 +33,9 @@
     },
 
     "adapter": {
-        "position_scale": 1000.0
+        "position_scale": 1000.0,
+        "health_scale": 1000.0,
+        "unit_def_ids": []
     },
 
     "engine": {

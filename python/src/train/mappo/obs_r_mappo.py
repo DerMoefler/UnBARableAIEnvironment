@@ -1,10 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+import logging
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -45,7 +48,7 @@ class RMAPPOObservationAdapter:
     """
 
     SELF_FEATURE_NAMES = (
-        "unit_def_id",
+        "max_health",
         "health_fraction",
         "pos_x",
         "pos_y",
@@ -57,7 +60,7 @@ class RMAPPOObservationAdapter:
 
     TARGET_FEATURE_NAMES = (
         "occupied",
-        "unit_def_id",
+        "max_health",
         "health_fraction",
         "relative_pos_x",
         "relative_pos_y",
@@ -75,6 +78,8 @@ class RMAPPOObservationAdapter:
         training_team_id: int,
         max_enemy_slots: int,
         position_scale: float,
+        unit_def_ids: Sequence[int] = (),
+        health_scale: float = 1000.0,
     ) -> None:
         if (
             not isinstance(num_agents, int)
@@ -123,6 +128,21 @@ class RMAPPOObservationAdapter:
         self.agent_unit_ids: tuple[int, ...] | None = None
         
         self._enemy_slots: dict[int, int] = {}
+
+        if float(health_scale) <= 0.0:
+            raise ValueError("health_scale must be greater than 0.")
+
+        ids = [int(unit_def_id) for unit_def_id in unit_def_ids]
+        if len(ids) != len(set(ids)):
+            raise ValueError(f"unit_def_ids contains duplicates: {ids}.")
+
+        self.unit_def_ids: tuple[int, ...] = tuple(ids)
+        self.health_scale = float(health_scale)
+        self._type_index = {
+            unit_def_id: index
+            for index, unit_def_id in enumerate(self.unit_def_ids)
+        }
+        self._warned_unknown_def_ids: set[int] = set()
 
     @classmethod
     def from_config(
@@ -199,17 +219,53 @@ class RMAPPOObservationAdapter:
                     "position_scale"
                 ]
             ),
+            unit_def_ids=observation_config.get("unit_def_ids", []),
+            health_scale=float(observation_config.get("health_scale", 1000.0)),
         )
+
+    @classmethod
+    def discover_unit_def_ids(
+        cls,
+        obs_raw: Mapping[str, Any],
+    ) -> tuple[int, ...]:
+        if not isinstance(obs_raw, Mapping):
+            raise TypeError(
+                "Unit definition IDs can only be discovered "
+                "from a mapping observation."
+            )
+
+        unit_def_ids = tuple(
+            sorted(
+                {
+                    int(
+                        cls._field(
+                            cls._unwrap_unit(value),
+                            "unit_def_id",
+                        )
+                    )
+                    for value in obs_raw.values()
+                }
+            )
+        )
+
+        if not unit_def_ids:
+            raise ValueError(
+                "Cannot discover unit_def_ids from an empty observation."
+            )
+
+        return unit_def_ids
+
+    @property
+    def unit_type_dim(self) -> int:
+        return len(self.unit_def_ids) + 1
 
     @property
     def self_feature_dim(self) -> int:
-        return len(self.SELF_FEATURE_NAMES)
+        return len(self.SELF_FEATURE_NAMES) + self.unit_type_dim
 
     @property
     def target_feature_dim(self) -> int:
-        return len(
-            self.TARGET_FEATURE_NAMES
-        )
+        return len(self.TARGET_FEATURE_NAMES) + self.unit_type_dim
 
     @property
     def obs_dim(self) -> int:
@@ -520,22 +576,6 @@ class RMAPPOObservationAdapter:
             )
         return share
 
-    def _encode_enemy_absolute(self, enemy) -> np.ndarray:
-        return np.asarray(
-            [
-                1.0,
-                self._unit_def_feature(enemy),
-                self._health_fraction(enemy),
-                self._scaled_position(enemy, "pos_x"),
-                self._scaled_position(enemy, "pos_y"),
-                self._scaled_position(enemy, "pos_z"),
-                float(self._field(enemy, "los_radius")) / self.position_scale,
-                float(bool(self._field(enemy, "is_dead"))),
-                float(bool(self._field(enemy, "being_built"))),
-            ],
-            dtype=np.float32,
-        )
-
     def _encode_available_actions(
         self,
         available_actions_raw: Any,
@@ -580,134 +620,71 @@ class RMAPPOObservationAdapter:
             copy=False,
         )
 
-    def _encode_self(
-        self,
-        unit: Any,
-    ) -> np.ndarray:
-        """
-        Encode one controlled unit.
-
-        The order matches SELF_FEATURE_NAMES.
-        """
-        result = np.asarray(
+    def _encode_self(self, unit: Any) -> np.ndarray:
+        base = np.asarray(
             [
-                self._unit_def_feature(unit),
+                self._scaled_max_health(unit),
                 self._health_fraction(unit),
-                self._scaled_position(
-                    unit,
-                    "pos_x",
-                ),
-                self._scaled_position(
-                    unit,
-                    "pos_y",
-                ),
-                self._scaled_position(
-                    unit,
-                    "pos_z",
-                ),
-                float(
-                    self._field(
-                        unit,
-                        "los_radius",
-                    )
-                ) / self.position_scale,
-                float(
-                    bool(
-                        self._field(
-                            unit,
-                            "is_dead",
-                        )
-                    )
-                ),
-                float(
-                    bool(
-                        self._field(
-                            unit,
-                            "being_built",
-                        )
-                    )
-                ),
+                self._scaled_position(unit, "pos_x"),
+                self._scaled_position(unit, "pos_y"),
+                self._scaled_position(unit, "pos_z"),
+                float(self._field(unit, "los_radius")) / self.position_scale,
+                float(bool(self._field(unit, "is_dead"))),
+                float(bool(self._field(unit, "being_built"))),
             ],
             dtype=np.float32,
         )
+        result = np.concatenate([base, self._unit_type_one_hot(unit)])
 
-        if result.shape != (
-            self.self_feature_dim,
-        ):
+        if result.shape != (self.self_feature_dim,):
             raise RuntimeError(
                 "Self feature schema does not match "
                 f"encoded data: schema={self.self_feature_dim}, "
                 f"encoded={result.shape}."
             )
-
         return result
 
-    def _encode_target(
-        self,
-        target: Any,
-        observing_unit: Any,
-    ) -> np.ndarray:
-        """
-        Encode one enemy relative to one controlled unit.
-
-        The order matches TARGET_FEATURE_NAMES.
-        """
-        result = np.asarray(
+    def _encode_target(self, target: Any, observing_unit: Any) -> np.ndarray:
+        base = np.asarray(
             [
                 1.0,
-                self._unit_def_feature(target),
+                self._scaled_max_health(target),
                 self._health_fraction(target),
-                self._relative_position(
-                    target,
-                    observing_unit,
-                    "pos_x",
-                ),
-                self._relative_position(
-                    target,
-                    observing_unit,
-                    "pos_y",
-                ),
-                self._relative_position(
-                    target,
-                    observing_unit,
-                    "pos_z",
-                ),
-                float(
-                    self._field(
-                        target,
-                        "los_radius",
-                    )
-                ) / self.position_scale,
-                float(
-                    bool(
-                        self._field(
-                            target,
-                            "is_dead",
-                        )
-                    )
-                ),
-                float(
-                    bool(
-                        self._field(
-                            target,
-                            "being_built",
-                        )
-                    )
-                ),
+                self._relative_position(target, observing_unit, "pos_x"),
+                self._relative_position(target, observing_unit, "pos_y"),
+                self._relative_position(target, observing_unit, "pos_z"),
+                float(self._field(target, "los_radius")) / self.position_scale,
+                float(bool(self._field(target, "is_dead"))),
+                float(bool(self._field(target, "being_built"))),
             ],
             dtype=np.float32,
         )
+        result = np.concatenate([base, self._unit_type_one_hot(target)])
 
-        if result.shape != (
-            self.target_feature_dim,
-        ):
+        if result.shape != (self.target_feature_dim,):
             raise RuntimeError(
                 "Target feature schema does not match "
                 f"encoded data: schema={self.target_feature_dim}, "
                 f"encoded={result.shape}."
             )
-
         return result
+
+    def _encode_enemy_absolute(self, enemy: Any) -> np.ndarray:
+        base = np.asarray(
+            [
+                1.0,
+                self._scaled_max_health(enemy),
+                self._health_fraction(enemy),
+                self._scaled_position(enemy, "pos_x"),
+                self._scaled_position(enemy, "pos_y"),
+                self._scaled_position(enemy, "pos_z"),
+                float(self._field(enemy, "los_radius")) / self.position_scale,
+                float(bool(self._field(enemy, "is_dead"))),
+                float(bool(self._field(enemy, "being_built"))),
+            ],
+            dtype=np.float32,
+        )
+        return np.concatenate([base, self._unit_type_one_hot(enemy)])
 
     def _controlled_units(
         self,
@@ -925,10 +902,30 @@ class RMAPPOObservationAdapter:
                 "environment.reset()."
             )
 
-    def _unit_def_feature(self, unit: Any) -> float:
-        # Roh-IDs sind groß und konstant je Unit-Typ. Solange nur ein
-        # Typ vorkommt, trägt das Feature keine Information.
-        return float(self._field(unit, "unit_def_id")) / 10000.0
+
+    def _unit_type_one_hot(self, unit: Any) -> np.ndarray:
+        result = np.zeros(self.unit_type_dim, dtype=np.float32)
+        def_id = int(self._field(unit, "unit_def_id"))
+        index = self._type_index.get(def_id)
+
+        if index is None:
+            index = len(self.unit_def_ids)
+            if def_id not in self._warned_unknown_def_ids:
+                self._warned_unknown_def_ids.add(def_id)
+                logger.warning(
+                    "Unknown unit_def_id %d (not in adapter.unit_def_ids). "
+                    "Encoded as 'unknown'.",
+                    def_id,
+                )
+
+        result[index] = 1.0
+        return result
+
+    def _scaled_max_health(self, unit: Any) -> float:
+        return max(
+            0.0,
+            float(self._field(unit, "max_health")),
+        ) / self.health_scale
 
     @staticmethod
     def _unwrap_unit(value: Any) -> Any:

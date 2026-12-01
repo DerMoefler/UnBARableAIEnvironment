@@ -165,19 +165,28 @@ by `BAR_Environment.create_observation_dictionary()` and creates a `float32`
 matrix with one row per unit on `training_team_id`. Rows are ordered by stable
 `unit_id`; the ID is used for ordering but is not itself a policy feature.
 
-The default layout is `8 + (2 + 3) * 9 = 53` values per controlled unit:
+The feature widths depend on `adapter.unit_def_ids` in the training config.
+The adapter appends one one-hot feature for each configured `unit_def_id`,
+plus one final feature for unrecognized IDs. Thus, with `K` IDs, the own-unit
+width is `8 + K + 1` and each ally/enemy slot is `9 + K + 1`.
 
-| Indices | Slot | Features |
-| --- | --- | --- |
-| `0-7` | Own unit | `unit_def_id`, health fraction, scaled world `pos_x/y/z`, scaled `los_radius`, `is_dead`, `being_built` |
-| `8-16` | Nearest ally | Present mask, `unit_def_id`, health fraction, scaled relative `x/y/z`, scaled `los_radius`, `is_dead`, `being_built` |
-| `17-25` | Second-nearest ally | Same nine features |
-| `26-34` | Nearest enemy | Same nine features |
-| `35-43` | Second-nearest enemy | Same nine features |
-| `44-52` | Third-nearest enemy | Same nine features |
+If `unit_def_ids` is empty, training collects the sorted IDs from the first
+engine observation before creating the policy and reuses that observation for
+episode 1. IDs first appearing later use the unknown column. Checkpoints store
+the discovered IDs; `play_against_human` reads them from the checkpoint when
+the config list is empty. A non-empty config list explicitly fixes the
+vocabulary. Keep its order stable when resuming from a checkpoint.
 
-Health fraction is clipped to `[0, 1]`; position and sight values are divided
-by `1000`. Ally slots use matching `ally_team_id`; enemy slots use a different
+The own-unit base features are max health, health fraction, scaled world
+`pos_x/y/z`, scaled `los_radius`, `is_dead`, and `being_built`. Ally and enemy
+base features start with an occupied/present mask and use relative positions
+for allies and target candidates. Every unit slot then has the same one-hot
+type encoding: one column per ID in the configured order, with unknown as the
+last column. Unit types not in this vocabulary share the unknown column.
+
+Health is scaled by `adapter.health_scale`; health fraction is clipped to
+`[0, 1]`; position and sight values are divided by `adapter.position_scale`.
+Ally slots use matching `ally_team_id`; enemy slots use a different
 `ally_team_id`. Neighbors are sorted by 3D distance, with `unit_id` as a tie
 breaker. Missing slots are zero-filled, so their present mask is zero. The
 converter does not filter by visibility; it uses the units present in the input
