@@ -415,8 +415,8 @@ class RMAPPOObservationAdapter:
 
         share_obs = self._encode_share_obs(
             share_obs_raw,
-            obs,
-            active_mask,
+            units,
+            controlled_by_id,
         )
 
         available_actions = (

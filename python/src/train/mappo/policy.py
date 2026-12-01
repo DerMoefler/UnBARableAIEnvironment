@@ -89,7 +89,8 @@ class R_MAPPO_Policy:
         self.target_scorer = TargetScorer(
             obs_dim, target_feature_dim, target_hidden_dim
         ).to(self.device)
-        self.critic = Critic(obs_dim, hidden_dim).to(self.device)
+        share_obs_dim = share_obs_dim or obs_dim
+        self.critic = Critic(share_obs_dim, hidden_dim).to(self.device)
 
         self.actor_optimizer = torch.optim.Adam(
             list(self.actor.parameters())
