@@ -716,14 +716,20 @@ def test_training_dataflow_one_combined_mappo_update(
         or {}
     )
 
-    for key in (
+    required_training_metrics = (
         "policy_loss",
         "value_loss",
         "dist_entropy",
+        "action_entropy",
+        "target_entropy",
+        "target_entropy_on_attack",
+        "attack_fraction",
         "actor_grad_norm",
         "critic_grad_norm",
         "ratio",
-    ):
+    )
+
+    for key in required_training_metrics:
         assert key in train_info
 
         value = float(

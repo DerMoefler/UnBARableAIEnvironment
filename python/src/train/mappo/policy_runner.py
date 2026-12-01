@@ -95,20 +95,50 @@ class MAPPOPolicyRunner:
             config["action_dimension"]
         )
 
-        learning_rate = float(
+        # Abwärtskompatibilität für ältere Konfigurationen:
+        # Wenn actor_lr oder critic_lr nicht gesetzt sind,
+        # wird learning_rate als gemeinsamer Fallback verwendet.
+        legacy_learning_rate = float(
             mappo_config.get(
                 "learning_rate",
-                0.0001,
+                1e-4,
             )
         )
+
+        actor_lr = float(
+            mappo_config.get(
+                "actor_lr",
+                legacy_learning_rate,
+            )
+        )
+
+        critic_lr = float(
+            mappo_config.get(
+                "critic_lr",
+                legacy_learning_rate,
+            )
+        )
+
+        if actor_lr <= 0.0:
+            raise ValueError(
+                "training.mappo.actor_lr must be "
+                f"greater than 0, got {actor_lr}."
+            )
+
+        if critic_lr <= 0.0:
+            raise ValueError(
+                "training.mappo.critic_lr must be "
+                f"greater than 0, got {critic_lr}."
+            )
 
         policy = R_MAPPO_Policy(
             obs_dim,
             action_dim,
             device=device,
-            lr=learning_rate,
+            actor_lr=actor_lr,
+            critic_lr=critic_lr,
             target_feature_dim=target_feature_dim,
-            share_obs_dim=share_obs_dim
+            share_obs_dim=share_obs_dim,
         )
 
         return cls(

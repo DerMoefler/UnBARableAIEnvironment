@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
+import numpy as np
 
 import pytest
 import torch
@@ -117,6 +118,10 @@ def test_real_bar_training_scenarios(
         dict[str, Any]
     ] = []
 
+    train_results: list[
+        dict[str, float]
+    ] = []
+
     original_train_multiple = (
         training.R_MAPPO.train_multiple
     )
@@ -149,11 +154,20 @@ def test_real_bar_training_scenarios(
             }
         )
 
-        return original_train_multiple(
+        train_info = original_train_multiple(
             trainer,
             buffer_list,
             update_actor=update_actor,
         )
+
+        train_results.append(
+            {
+                key: float(value)
+                for key, value in train_info.items()
+            }
+        )
+
+        return train_info
 
     try:
         with patch.object(
@@ -206,6 +220,68 @@ def test_real_bar_training_scenarios(
             "Every buffer passed to train_multiple() "
             "must contain at least one complete "
             "transition."
+        )
+
+        # --------------------------------------------------------
+        # PPO metric assertions
+        # --------------------------------------------------------
+
+        assert len(train_results) == 1, (
+            "Expected exactly one PPO result for the "
+            f"episode, received {len(train_results)}."
+        )
+
+        train_info = train_results[0]
+
+        required_metrics = {
+            "value_loss",
+            "policy_loss",
+            "dist_entropy",
+            "action_entropy",
+            "target_entropy",
+            "target_entropy_on_attack",
+            "attack_fraction",
+            "actor_grad_norm",
+            "critic_grad_norm",
+            "ratio",
+        }
+
+        missing_metrics = (
+            required_metrics
+            - train_info.keys()
+        )
+
+        assert not missing_metrics, (
+            "Combined PPO result is missing metrics: "
+            f"{sorted(missing_metrics)}"
+        )
+
+        for key in required_metrics:
+            value = float(train_info[key])
+
+            assert np.isfinite(value), (
+                f"PPO metric {key!r} is not finite: "
+                f"{value}"
+            )
+
+        assert train_info["action_entropy"] >= 0.0
+        assert train_info["target_entropy"] >= 0.0
+        assert train_info["target_entropy_on_attack"] >= 0.0
+
+        assert 0.0 <= train_info["attack_fraction"] <= 1.0
+
+        np.testing.assert_allclose(
+            train_info["dist_entropy"],
+            (
+                train_info["action_entropy"]
+                + train_info["target_entropy"]
+            ),
+            rtol=1e-5,
+            atol=1e-6,
+            err_msg=(
+                "Joint entropy must equal action entropy "
+                "plus target entropy."
+            ),
         )
 
         # --------------------------------------------------------

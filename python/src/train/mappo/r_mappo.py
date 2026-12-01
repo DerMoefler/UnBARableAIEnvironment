@@ -167,6 +167,150 @@ class R_MAPPO:
             ),
         )
 
+        # Aktionsdaten als Tensor auf das richtige Device bringen.
+        actions_tensor = check(
+            actions_batch
+        ).to(
+            device=self.device,
+            dtype=torch.long,
+        )
+
+        # Actions haben die Form [Batch, 2]:
+        # Spalte 0 = Action-Typ
+        # Spalte 1 = Target-Index
+        if actions_tensor.ndim == 1:
+            action_types = actions_tensor
+        else:
+            action_types = actions_tensor[..., 0]
+
+        attack_actions = (
+            action_types
+            == self.policy.attack_action_index
+        ).to(
+            dtype=torch.float32
+        )
+
+        # Initialisierung stellt sicher, dass alle Werte auf
+        # jedem Ausführungspfad definiert sind.
+        zero = joint_entropy.new_tensor(0.0)
+
+        mean_action_entropy = zero
+        mean_target_entropy = zero
+        mean_target_entropy_on_attack = zero
+        attack_fraction = zero
+
+        if self._use_policy_active_masks:
+            active_masks_flat = (
+                active_masks_batch
+                .reshape(-1)
+            )
+
+            joint_entropy_flat = (
+                joint_entropy
+                .reshape(-1)
+            )
+
+            action_entropy_flat = (
+                action_entropy
+                .reshape(-1)
+            )
+
+            target_entropy_flat = (
+                target_entropy
+                .reshape(-1)
+            )
+
+            attack_actions_flat = (
+                attack_actions
+                .reshape(-1)
+            )
+
+            active_agent_count = (
+                active_masks_flat.sum()
+            )
+
+            safe_active_agent_count = (
+                active_agent_count.clamp_min(1.0)
+            )
+
+            dist_entropy = (
+                joint_entropy_flat
+                * active_masks_flat
+            ).sum() / safe_active_agent_count
+
+            mean_action_entropy = (
+                action_entropy_flat
+                * active_masks_flat
+            ).sum() / safe_active_agent_count
+
+            mean_target_entropy = (
+                target_entropy_flat
+                * active_masks_flat
+            ).sum() / safe_active_agent_count
+
+            active_attacks = (
+                attack_actions_flat
+                * active_masks_flat
+            )
+
+            active_attack_count = (
+                active_attacks.sum()
+            )
+
+            attack_fraction = (
+                active_attack_count
+                / safe_active_agent_count
+            )
+
+            # clamp_min verhindert Division durch 0.
+            # Bei 0 Angriffen ist die Summe im Zähler ebenfalls 0.
+            mean_target_entropy_on_attack = (
+                target_entropy_flat
+                * active_attacks
+            ).sum() / active_attack_count.clamp_min(1.0)
+
+        else:
+            joint_entropy_flat = (
+                joint_entropy.reshape(-1)
+            )
+
+            action_entropy_flat = (
+                action_entropy.reshape(-1)
+            )
+
+            target_entropy_flat = (
+                target_entropy.reshape(-1)
+            )
+
+            attack_actions_flat = (
+                attack_actions.reshape(-1)
+            )
+
+            dist_entropy = (
+                joint_entropy_flat.mean()
+            )
+
+            mean_action_entropy = (
+                action_entropy_flat.mean()
+            )
+
+            mean_target_entropy = (
+                target_entropy_flat.mean()
+            )
+
+            attack_count = (
+                attack_actions_flat.sum()
+            )
+
+            attack_fraction = (
+                attack_actions_flat.mean()
+            )
+
+            mean_target_entropy_on_attack = (
+                target_entropy_flat
+                * attack_actions_flat
+            ).sum() / attack_count.clamp_min(1.0)
+
         if self._use_policy_active_masks:
             active_agent_count = (
                 active_masks_batch.sum()
