@@ -18,12 +18,12 @@
     },
     
     "training": {
-        "continue_training"     : false,
+        "continue_training"     : true,
         "buffer_size"           : 3000,
         "mini_batch"            : 4,
-        "episodes"              : 500,
-        "number_of_environments": 2,
-        "number_of_engines"     : 4,
+        "episodes"              : 10,
+        "number_of_environments": 4,
+        "number_of_engines"     : 6,
         "save_every_x_episode"  : 1,
         "maximum_steps"         : 1000,
         "mappo": {

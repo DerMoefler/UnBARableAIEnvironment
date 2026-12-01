@@ -493,15 +493,17 @@ def configure_logging(
         / f"Training_{timestamp}.log"
     )
 
+    log_format = (
+        "%(asctime)s - %(levelname)s - "
+        "%(name)s - %(filename)s:%(lineno)d - "
+        "%(funcName)s - %(message)s"
+    )
+
     logging.basicConfig(
         filename=log_path,
         filemode="w",
         encoding="utf-8",
-        format=(
-            "%(asctime)s - %(levelname)s - "
-            "%(name)s - %(filename)s:%(lineno)d - "
-            "%(funcName)s - %(message)s"
-        ),
+        format=log_format,
         level=level,
         force=True,
     )
@@ -549,6 +551,36 @@ def configure_logging(
         ).setLevel(
             module_level
         )
+
+    environment_logger = logging.getLogger(
+        "src.environment"
+    )
+    for handler in environment_logger.handlers[:]:
+        environment_logger.removeHandler(handler)
+        handler.close()
+
+    environment_level_name = str(
+        module_levels.get(
+            "src.environment",
+            level_name,
+        )
+    ).upper()
+    environment_level = getattr(
+        logging,
+        environment_level_name,
+    )
+    environment_handler = logging.FileHandler(
+        experiment_directory
+        / f"Environment_{timestamp}.log",
+        mode="w",
+        encoding="utf-8",
+    )
+    environment_handler.setFormatter(
+        logging.Formatter(log_format)
+    )
+    environment_logger.addHandler(environment_handler)
+    environment_logger.setLevel(environment_level)
+    environment_logger.propagate = False
 
 
 def _select_device(
@@ -815,7 +847,7 @@ def main(
         # Environment pool
         # ---------------------------------------------------------------
 
-        logger.info(
+        logging.getLogger("src.environment").info(
             "Creating EnvironmentPool"
         )
 
@@ -824,11 +856,11 @@ def main(
         if not pool.environments:
             raise RuntimeError("EnvironmentPool contains no environments.")
 
-        logger.info(
-            "EnvironmentPool created with "
-            "%d environment(s)",
-            len(pool.environments),
-        )
+        for environment in pool.environments:
+            environment.logger.info(
+                "EnvironmentPool initialized with %d environment(s)",
+                len(pool.environments),
+            )
         # ---------------------------------------------------------------
         # Observation adapter and policy, mappo specific
         # ---------------------------------------------------------------
@@ -886,12 +918,16 @@ def main(
 
             policy = runner.policy
 
-            logger.info(
-                        "Created policy runner: "
-                        "actions=%d team_id=%d",
-                        config["action_dimension"],
-                        reference_adapter.training_team_id,
-                    )
+            for environment, adapter in zip(
+                pool.environments,
+                adapters,
+                strict=True,
+            ):
+                environment.logger.info(
+                    "Created policy runner: actions=%d team_id=%d",
+                    config["action_dimension"],
+                    adapter.training_team_id,
+                )
         else:
             raise RuntimeError("No proper algorithm configured")
 
@@ -1068,7 +1104,7 @@ def main(
                 prepared = current_adapter.prepare(obs_raw=obs_raw)
                 prepared_by_team[env_id][current_team_id] = prepared
 
-                logger.debug(
+                pool.environments[env_id].logger.debug(
                     "Episode %d initial team=%d stable unit slots=%s",
                     episode_number,
                     current_team_id,
@@ -1292,7 +1328,7 @@ def main(
                             )
                         reward_adapter.reset_episode(next_obs_raw)
                         initialized_teams[env_id].add(reward_team_id)
-                        logger.debug(
+                        pool.environments[env_id].logger.debug(
                             "Episode %d initialized team=%d "
                             "stable unit slots=%s",
                             episode_number,
@@ -1402,62 +1438,6 @@ def main(
                 environment.stepinfo.step_count
                 for environment in pool.environments
             )
-            episode_won = any(
-                environment.stepinfo.episode_won
-                for environment in pool.environments
-            )
-            episode_lost = any(
-                environment.stepinfo.episode_lost
-                for environment in pool.environments
-            )
-            ally_counts = [
-                environment.stepinfo.final_ally_alive
-                for environment in pool.environments
-                if environment.stepinfo.final_ally_alive is not None
-            ]
-            enemy_counts = [
-                environment.stepinfo.final_enemy_alive
-                for environment in pool.environments
-                if environment.stepinfo.final_enemy_alive is not None
-            ]
-            final_ally_alive = sum(ally_counts) if ally_counts else None
-            final_enemy_alive = sum(enemy_counts) if enemy_counts else None
-            enemy_damage_done = sum(
-                environment.stepinfo.enemy_damage_done
-                for environment in pool.environments
-            )
-            own_damage_taken = sum(
-                environment.stepinfo.own_damage_taken
-                for environment in pool.environments
-            )
-            action_counts = np.sum(
-                [
-                    environment.stepinfo.action_counts
-                    for environment in pool.environments
-                ],
-                axis=0,
-            )
-            action_trace = {
-                env_id: environment.stepinfo.action_trace
-                for env_id, environment in enumerate(pool.environments)
-            }
-            last_info_keys = {
-                env_id: environment.stepinfo.last_info_keys
-                for env_id, environment in enumerate(pool.environments)
-            }
-            final_step_info = {
-                env_id: environment.stepinfo.final_step_info
-                for env_id, environment in enumerate(pool.environments)
-            }
-            terminated = {
-                env_id: environment.stepinfo.terminated
-                for env_id, environment in enumerate(pool.environments)
-            }
-            truncated = {
-                env_id: environment.stepinfo.truncated
-                for env_id, environment in enumerate(pool.environments)
-            }
-
             # -----------------------------------------------------------
             # Validate episode end
             # -----------------------------------------------------------
@@ -1498,14 +1478,16 @@ def main(
             }
 
             if unresolved_team_ids_by_environment:
-                logger.warning(
-                    "Episode %d ended with unresolved pending "
-                    "transitions in environments %s. These "
-                    "transitions will not be added to the "
-                    "rollout buffers.",
-                    episode_number,
-                    unresolved_team_ids_by_environment,
-                )
+                for env_id, unresolved_team_ids in (
+                    unresolved_team_ids_by_environment.items()
+                ):
+                    pool.environments[env_id].logger.warning(
+                        "Episode %d ended with unresolved pending "
+                        "transitions for teams %s. These transitions "
+                        "will not be added to the rollout buffer.",
+                        episode_number,
+                        unresolved_team_ids,
+                    )
 
             # -----------------------------------------------------------
             # PPO update
@@ -1565,40 +1547,40 @@ def main(
                 average_reward_per_step,
             )
             logger.info(
-                "Total Episode Reward: %.4f",
+                "Aggregate episode reward: %.4f",
                 episode_reward,
             )
-            logger.info(
-                "Player Turns: %d",
-                step_count,
-            )
-            logger.info(
-                "Episode end: outcomes=%s "
-                "terminated=%s truncated=%s",
-                {
-                    env_id: info.get("episode_outcome")
-                    for env_id, info in final_step_info.items()
-                },
-                terminated,
-                truncated,
-            )
+            logger.info("Aggregate player turns: %d", step_count)
 
-            logger.info("Episode Won: %s", episode_won)
-            logger.info("Episode Lost: %s", episode_lost)
-            logger.info("Final Ally Alive: %s", final_ally_alive)
-            logger.info("Final Enemy Alive: %s", final_enemy_alive)
-            logger.info("Enemy Damage Done: %.4f", enemy_damage_done)
-            logger.info("Own Damage Taken: %.4f", own_damage_taken)
-            logger.info("Action Counts: %s", action_counts.tolist())
-            logger.debug("Action Trace: %s", action_trace)
-            logger.debug(
-                "Last Info Keys: %s",
-                last_info_keys,
-            )
-            logger.debug(
-                "Final Step Info: %s",
-                final_step_info,
-            )
+            for environment in pool.environments:
+                stepinfo = environment.stepinfo
+                environment.logger.info(
+                    "Episode %d environment summary: reward=%.4f "
+                    "steps=%d outcome=%s terminated=%s truncated=%s "
+                    "won=%s lost=%s ally_alive=%s enemy_alive=%s "
+                    "enemy_damage=%.4f own_damage=%.4f actions=%s",
+                    episode_number,
+                    stepinfo.episode_reward,
+                    stepinfo.step_count,
+                    stepinfo.final_step_info.get("episode_outcome"),
+                    stepinfo.terminated,
+                    stepinfo.truncated,
+                    stepinfo.episode_won,
+                    stepinfo.episode_lost,
+                    stepinfo.final_ally_alive,
+                    stepinfo.final_enemy_alive,
+                    stepinfo.enemy_damage_done,
+                    stepinfo.own_damage_taken,
+                    stepinfo.action_counts.tolist(),
+                )
+                environment.logger.debug(
+                    "Episode %d action trace=%s last_info_keys=%s "
+                    "final_step_info=%s",
+                    episode_number,
+                    stepinfo.action_trace,
+                    stepinfo.last_info_keys,
+                    stepinfo.final_step_info,
+                )
             logger.info(
                 "PPO: value_loss=%.6f "
                 "policy_loss=%.6f entropy=%.6f "
@@ -1693,7 +1675,7 @@ def main(
         try:
             pool.close_environments()
         except Exception:
-            logger.exception(
+            logging.getLogger("src.environment").exception(
                 "Closing EnvironmentPool failed."
             )
 

@@ -11,6 +11,8 @@ from google.protobuf import empty_pb2
 sys.path.append(str(Path(__file__).parent / "generated"))
 import generated.UnBARableAI_pb2_grpc as unbarable_ai_pb2_grpc
 
+logger = logging.getLogger(__name__)
+
 
 class UnBARableAIService(unbarable_ai_pb2_grpc.UnBARableAIServiceServicer):
     def __init__(self):
@@ -47,7 +49,7 @@ class UnBARableAIService(unbarable_ai_pb2_grpc.UnBARableAIServiceServicer):
             Wird von der API benötigt aber nicht verwendet.
 
         """
-        logging.debug("Received handleEventUpdate call")
+        logger.debug("Received handleEventUpdate call")
 
         with self._condition:
 
@@ -55,7 +57,7 @@ class UnBARableAIService(unbarable_ai_pb2_grpc.UnBARableAIServiceServicer):
             self.arrived_update_count += 1
             my_update_id = self.arrived_update_count
 
-            logging.debug(
+            logger.debug(
                 "handleEventUpdate arrived: update_id=%s (acked=%s)",
                 my_update_id,
                 self.acked_update_count,
@@ -71,19 +73,19 @@ class UnBARableAIService(unbarable_ai_pb2_grpc.UnBARableAIServiceServicer):
             )
 
             if not ok:
-                logging.warning(
+                logger.warning(
                     "Timeout while waiting for ack: update_id=%s (acked=%s)",
                     my_update_id,
                     self.acked_update_count,
                 )
             elif self._stopping:
-                logging.info(
+                logger.info(
                     "Stopping while waiting for ack: update_id=%s (acked=%s)",
                     my_update_id,
                     self.acked_update_count,
                 )         
 
-            logging.debug(
+            logger.debug(
                 "handleEventUpdate returning: update_id=%s (acked=%s)",
                 my_update_id,
                 self.acked_update_count,
@@ -141,7 +143,7 @@ class UnBARableAIService(unbarable_ai_pb2_grpc.UnBARableAIServiceServicer):
                 raise RuntimeError(
                     "No unacknowledged update available"
                 )
-            logging.debug(
+            logger.debug(
                     "Acked update_id=%s (arrived=%s)",
                     self.acked_update_count,
                     self.arrived_update_count,
@@ -174,7 +176,7 @@ class UnBARableAIGRPCServer:
         self.port = self.server.add_insecure_port(f"localhost:0")
         self.server.start()
 
-        logging.info(f"Python gRPC server listening on localhost:{self.port}")
+        logger.info("Python gRPC server listening on localhost:%s", self.port)
 
     def wait_for_next_update(self, timeout: Optional[float] = None) -> str:
         return self._service.wait_for_next_update(
@@ -196,5 +198,5 @@ class UnBARableAIGRPCServer:
         self._service.stop_waiters()
 
         if self.server:
-            logging.info("Stopping gRPC server...")
+            logger.info("Stopping gRPC server...")
             self.server.stop(grace)

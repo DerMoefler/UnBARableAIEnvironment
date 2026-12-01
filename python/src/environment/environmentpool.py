@@ -27,7 +27,7 @@ class EnvironmentPool:
         self.logger.info("Created Environmentpool")
 
     def initialize_environments(self):
-        logging.info("Initializing Environments")
+        self.logger.info("Initializing Environments")
         try:
             self.engine_pool.start()
             for i in range(self.data["training"]["number_of_environments"]):

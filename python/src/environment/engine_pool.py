@@ -15,6 +15,9 @@ from src.environment.startscript_builder import (
     StartScriptConfig,
 )
 
+logger = logging.getLogger(__name__)
+
+
 class SessionState(Enum):
     """
     The state of an engine session within the pool.
@@ -111,7 +114,7 @@ class EngineSessionPool:
             try:
                 slot.session.stop()
             except Exception:
-                logging.exception(f"Failed to close Engine at slot {slot_id}")
+                logger.exception("Failed to close Engine at slot %s", slot_id)
             finally:
                 with self._lock:
                     slot.state = SessionState.STOPPED
@@ -161,7 +164,7 @@ class EngineSessionPool:
 
 
                 slot.state = SessionState.LEASED
-                logging.info(f"Engine slot {slot_id} has been acquired")
+                logger.info("Engine slot %s has been acquired", slot_id)
 
                 return slot.session
 
@@ -196,7 +199,10 @@ class EngineSessionPool:
 
             if not session.is_running():
                 slot.state = SessionState.FAILED
-                logging.error(f"Released session at slot {slot_id} is no longer running")
+                logger.error(
+                    "Released session at slot %s is no longer running",
+                    slot_id,
+                )
                 return
 
             slot.state = SessionState.RECYCLING
@@ -222,7 +228,11 @@ class EngineSessionPool:
             _ = engine_slot.session.start()
         except BaseException as exception:
             engine_slot.state = SessionState.FAILED
-            logging.exception(f"Engine at slot {slot_id} failed during startup.", exc_info=exception)
+            logger.exception(
+                "Engine at slot %s failed during startup.",
+                slot_id,
+                exc_info=exception,
+            )
             return
 
 
@@ -282,7 +292,11 @@ class EngineSessionPool:
         )
 
         if not success:
-            logging.error(f"Engine at slot {slot_id} did not become ready in {timeout} seconds")
+            logger.error(
+                "Engine at slot %s did not become ready in %s seconds",
+                slot_id,
+                timeout,
+            )
             engine_slot.state = SessionState.FAILED
             return
 
@@ -306,7 +320,7 @@ class EngineSessionPool:
             # State changed before putting into queue as another thread might immediately try acquiring the slot.
             self._available_engines.put_nowait(slot_id)
 
-        logging.info(f"Engine at slot {slot_id} available.")
+        logger.info("Engine at slot %s available.", slot_id)
 
 
     def _submit_maintenance(self, function: Callable[[int], None], slot_id: int) -> None :
@@ -329,7 +343,10 @@ class EngineSessionPool:
             try:
                 future.result()
             except BaseException:
-                logging.exception(f"Unhandeled maintenaced error for Engine at slot {slot_id}.")
+                logger.exception(
+                    "Unhandeled maintenaced error for Engine at slot %s.",
+                    slot_id,
+                )
 
         future.add_done_callback(maintenance_completed)
 

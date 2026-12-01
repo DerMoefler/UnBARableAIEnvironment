@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock
 
 import numpy as np
 import torch
@@ -105,6 +106,7 @@ def test_training_uses_two_environments_and_two_dummy_engines(
             self.episode_step = 0
             self.stepinfo = StepInfo(action_dim=2)
             self.step_calls = 0
+            self.logger = Mock()
             environments.append(self)
 
         def reset(self):
@@ -262,6 +264,13 @@ def test_training_uses_two_environments_and_two_dummy_engines(
     assert len(trainer_instances) == 1
     assert len(trainer_instances[0].buffers) == 1
     assert trainer_instances[0].buffers[0].step == 2
+    for environment in environments:
+        assert any(
+            call.args[0].startswith(
+                "Episode %d environment summary:"
+            )
+            for call in environment.logger.info.call_args_list
+        ), environment.logger.info.call_args_list
 
 
 class DummyRunner:
