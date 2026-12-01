@@ -30,3 +30,5 @@ run/
 # logs
 *.log
 logs/
+
+leaderboard.json
