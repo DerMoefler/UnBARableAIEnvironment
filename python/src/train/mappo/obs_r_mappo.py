@@ -121,6 +121,8 @@ class RMAPPOObservationAdapter:
         )
 
         self.agent_unit_ids: tuple[int, ...] | None = None
+        
+        self._enemy_slots: dict[int, int] = {}
 
     @classmethod
     def from_config(
@@ -257,6 +259,8 @@ class RMAPPOObservationAdapter:
 
         self.agent_unit_ids = tuple(unit_ids)
 
+        self._enemy_slots = {}
+
     def prepare(
         self,
         obs_raw: Mapping[str, Any],
@@ -286,6 +290,10 @@ class RMAPPOObservationAdapter:
                 obs_raw
             )
         }
+
+        share_obs = self._encode_share_obs(
+            share_obs_raw, units, controlled_by_id
+        )
 
         obs = np.zeros(
             (
@@ -468,39 +476,65 @@ class RMAPPOObservationAdapter:
 
         return result
 
-    def _encode_share_obs(
-        self,
-        share_obs_raw: Any,
-        obs: np.ndarray,
-        active_mask: np.ndarray,
-    ) -> np.ndarray:
-        """
-        Build a fixed centralized observation for the critic.
-
-        If the environment supplies no centralized observation, the
-        mean of living controlled-unit observations is used.
-        """
+    def _encode_share_obs(self, share_obs_raw, units, controlled_by_id):
         if share_obs_raw is not None:
-            return self._fit_array(
-                share_obs_raw,
-                (self.obs_dim,),
-            )
+            return self._fit_array(share_obs_raw, (self.share_obs_dim,))
 
-        active_rows = (
-            active_mask.reshape(-1) > 0.0
+        share = np.zeros(self.share_obs_dim, dtype=np.float32)
+        ally_width = self.self_feature_dim + 1
+
+        for slot, unit_id in enumerate(self.agent_unit_ids):
+            unit = controlled_by_id.get(unit_id)
+            if unit is None:
+                continue
+            start = slot * ally_width
+            share[start:start + self.self_feature_dim] = self._encode_self(unit)
+            share[start + self.self_feature_dim] = 1.0
+
+        reference = next(iter(controlled_by_id.values()), None)
+        if reference is None:
+            return share
+
+        own_ally_team = int(self._field(reference, "ally_team_id"))
+        enemy_offset = self.max_enemy_slots * ally_width
+
+        enemies = sorted(
+            (
+                u for u in units
+                if int(self._field(u, "ally_team_id")) != own_ally_team
+                and self._is_alive(u)
+            ),
+            key=lambda u: int(self._field(u, "unit_id")),
         )
-
-        if not active_rows.any():
-            return np.zeros(
-                (self.obs_dim,),
-                dtype=np.float32,
+        for enemy in enemies:
+            enemy_id = int(self._field(enemy, "unit_id"))
+            slot = self._enemy_slots.get(enemy_id)
+            if slot is None:
+                if len(self._enemy_slots) >= self.max_enemy_slots:
+                    continue
+                slot = len(self._enemy_slots)
+                self._enemy_slots[enemy_id] = slot
+            start = enemy_offset + slot * self.target_feature_dim
+            share[start:start + self.target_feature_dim] = (
+                self._encode_enemy_absolute(enemy)
             )
+        return share
 
-        return obs[
-            active_rows
-        ].mean(
-            axis=0
-        ).astype(np.float32)
+    def _encode_enemy_absolute(self, enemy) -> np.ndarray:
+        return np.asarray(
+            [
+                1.0,
+                float(self._field(enemy, "unit_def_id")),
+                self._health_fraction(enemy),
+                self._scaled_position(enemy, "pos_x"),
+                self._scaled_position(enemy, "pos_y"),
+                self._scaled_position(enemy, "pos_z"),
+                float(self._field(enemy, "los_radius")) / self.position_scale,
+                float(bool(self._field(enemy, "is_dead"))),
+                float(bool(self._field(enemy, "being_built"))),
+            ],
+            dtype=np.float32,
+        )
 
     def _encode_available_actions(
         self,
@@ -946,3 +980,10 @@ class RMAPPOObservationAdapter:
         result[:count] = source[:count]
 
         return result.reshape(shape)
+
+    @property
+    def share_obs_dim(self) -> int:
+        # [Ally-Slots: self_features + alive] + [Gegner-Slots: absolute Features]
+        ally_part = self.max_enemy_slots * (self.self_feature_dim + 1)
+        enemy_part = self.max_enemy_slots * self.target_feature_dim
+        return ally_part + enemy_part

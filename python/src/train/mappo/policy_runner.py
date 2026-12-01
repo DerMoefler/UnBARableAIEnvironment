@@ -54,6 +54,7 @@ class MAPPOPolicyRunner:
         action_dim: int,
         obs_dim: int,
         target_feature_dim: int,
+        share_obs_dim: int
     ) -> None:
         self.policy = policy
         self.device = torch.device(device)
@@ -63,6 +64,7 @@ class MAPPOPolicyRunner:
         self.target_feature_dim = int(
             target_feature_dim
         )
+        self.share_obs_dim = share_obs_dim
 
     @classmethod
     def from_config(
@@ -72,6 +74,7 @@ class MAPPOPolicyRunner:
         *,
         obs_dim: int,
         target_feature_dim: int,
+        share_obs_dim: int
     ) -> MAPPOPolicyRunner:
         training_config = config.get(
             "training",
@@ -99,6 +102,7 @@ class MAPPOPolicyRunner:
             device=device,
             lr=learning_rate,
             target_feature_dim=target_feature_dim,
+            share_obs_dim=share_obs_dim
         )
 
         return cls(
@@ -107,6 +111,7 @@ class MAPPOPolicyRunner:
             action_dim=action_dim,
             obs_dim=obs_dim,
             target_feature_dim=target_feature_dim,
+            share_obs_dim=share_obs_dim
         )
 
     def act(
@@ -324,17 +329,12 @@ class MAPPOPolicyRunner:
 
         Result shape: (num_agents, 1)
         """
-        share_obs_array = np.asarray(
-            share_obs,
-            dtype=np.float32,
-        )
+        share_obs_array = np.asarray(share_obs, dtype=np.float32)
 
-        if share_obs_array.shape != (
-            self.obs_dim,
-        ):
+        if share_obs_array.shape != (self.share_obs_dim,):
             raise ValueError(
                 "Invalid shared observation shape: "
-                f"expected {(self.obs_dim,)}, "
+                f"expected {(self.share_obs_dim,)}, "
                 f"got {share_obs_array.shape}."
             )
 
@@ -690,37 +690,18 @@ class MAPPOPolicyRunner:
         )
 
         expected_shapes = {
-            "obs": (
-                num_agents,
-                self.obs_dim,
-            ),
-            "share_obs": (
-                self.obs_dim,
-            ),
-            "available_actions": (
-                num_agents,
-                self.action_dim,
-            ),
-            "own_unit_ids": (
-                num_agents,
-            ),
-            "target_ids": (
-                num_agents,
-                num_target_slots,
-            ),
+            "obs": (num_agents, self.obs_dim),
+            "share_obs": (self.share_obs_dim,),   # vorher: (self.obs_dim,)
+            "available_actions": (num_agents, self.action_dim),
+            "own_unit_ids": (num_agents,),
+            "target_ids": (num_agents, num_target_slots),
             "target_features": (
                 num_agents,
                 num_target_slots,
                 self.target_feature_dim,
             ),
-            "target_mask": (
-                num_agents,
-                num_target_slots,
-            ),
-            "active_mask": (
-                num_agents,
-                1,
-            ),
+            "target_mask": (num_agents, num_target_slots),
+            "active_mask": (num_agents, 1),
         }
 
         values = {
@@ -829,6 +810,7 @@ class MAPPOPolicyRunner:
         expected_metadata = {
             "obs_dim": self.obs_dim,
             "action_dim": self.action_dim,
+            "share_obs_dim": self.share_obs_dim,
         }
 
         for key, expected_value in (

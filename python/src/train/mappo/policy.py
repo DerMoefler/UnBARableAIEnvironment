@@ -68,6 +68,7 @@ class R_MAPPO_Policy:
         device=torch.device("cpu"),
         lr=5e-4,
         target_feature_dim=None,
+        share_obs_dim=None,
         attack_action_index=None,
         hidden_dim=256,
         target_hidden_dim=128,
@@ -80,6 +81,9 @@ class R_MAPPO_Policy:
         )
 
         target_feature_dim = target_feature_dim or obs_dim
+
+        share_obs_dim = share_obs_dim or obs_dim
+        self.critic = Critic(share_obs_dim, hidden_dim).to(self.device)
 
         self.actor = Actor(obs_dim, action_dim, hidden_dim).to(self.device)
         self.target_scorer = TargetScorer(

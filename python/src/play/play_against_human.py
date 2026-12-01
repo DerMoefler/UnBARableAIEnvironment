@@ -474,6 +474,7 @@ def main(run_name: str) -> None:
         config,
         device,
         obs_dim=adapter.obs_dim,
+        share_obs_dim=adapter.share_obs_dim,
         target_feature_dim=(
             adapter.target_feature_dim
         ),

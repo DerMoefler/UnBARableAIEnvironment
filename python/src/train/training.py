@@ -443,6 +443,7 @@ def _save_checkpoint(
         "format_version": 2,
         "episode": int(episode),
         "obs_dim": int(adapter.obs_dim),
+        "share_obs_dim": int(adapter.share_obs_dim),
         "action_dim": int(
             adapter.action_dim
         ),
@@ -769,16 +770,25 @@ def main(
                     f"expected="
                     f"{reference_adapter.target_feature_dim}."
                 )
+            if (
+                adapter.share_obs_dim
+                != reference_adapter.share_obs_dim
+            ):
+                raise ValueError(
+                    "All UnBARableAI teams must use "
+                    "the same shared observation dimension: "
+                    f"team_id={team_id}, "
+                    f"share_obs_dim={adapter.share_obs_dim}, "
+                    f"expected="
+                    f"{reference_adapter.share_obs_dim}."
+                )
 
         runner = MAPPOPolicyRunner.from_config(
             config,
             device,
-            obs_dim=adapters[
-                reference_team_id
-            ].obs_dim,
-            target_feature_dim=adapters[
-                reference_team_id
-            ].target_feature_dim,
+            obs_dim=reference_adapter.obs_dim,
+            target_feature_dim=reference_adapter.target_feature_dim,
+            share_obs_dim=reference_adapter.share_obs_dim,
         )
 
         policy = runner.policy
@@ -800,6 +810,11 @@ def main(
             "obs_dim=%d actions=%d",
             reference_adapter.obs_dim,
             reference_adapter.action_dim,
+        )
+
+        logger.info(
+            "Critic input: share_obs_dim=%d",
+            reference_adapter.share_obs_dim,
         )
 
         # ---------------------------------------------------------------
@@ -878,13 +893,12 @@ def main(
         for team_id, adapter in adapters.items():
             buffers[team_id] = RolloutBuffer(
                 num_agents=adapter.num_agents,
-                obs_shape=(
-                    adapter.obs_dim,
-                ),
+                obs_shape=(adapter.obs_dim,),
                 action_shape=(2,),
                 buffer_size=buffer_size,
                 device=device,
                 action_dim=adapter.action_dim,
+                share_obs_shape=(adapter.share_obs_dim,),
             )
 
             logger.info(

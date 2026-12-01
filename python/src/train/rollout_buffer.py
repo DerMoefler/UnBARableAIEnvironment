@@ -50,10 +50,9 @@ class RolloutBuffer:
         obs_shape: Sequence[int],
         action_shape: Sequence[int],
         buffer_size: int,
-        device: torch.device = torch.device(
-            "cpu"
-        ),
+        device: torch.device = torch.device("cpu"),
         action_dim: int | None = None,
+        share_obs_shape: Sequence[int] | None = None,
     ) -> None:
         self.num_agents = (
             self._positive_integer(
@@ -72,6 +71,15 @@ class RolloutBuffer:
         self.obs_shape = self._normalize_shape(
             obs_shape,
             name="obs_shape",
+        )
+
+        self.share_obs_shape = (
+            self._normalize_shape(
+                share_obs_shape,
+                name="share_obs_shape",
+            )
+            if share_obs_shape is not None
+            else self.obs_shape
         )
 
         self.action_shape = (
@@ -105,7 +113,7 @@ class RolloutBuffer:
             (
                 self.buffer_size + 1,
                 self.num_agents,
-                *self.obs_shape,
+                *self.share_obs_shape,
             ),
             dtype=np.float32,
         )
@@ -614,15 +622,12 @@ class RolloutBuffer:
 
         # Support either one shared observation or
         # one shared observation per agent.
-        if (
-            share_obs_array.shape
-            == self.obs_shape
-        ):
+        if share_obs_array.shape == self.share_obs_shape:
             share_obs_array = np.broadcast_to(
                 share_obs_array,
                 (
                     self.num_agents,
-                    *self.obs_shape,
+                    *self.share_obs_shape,
                 ),
             ).copy()
 
@@ -631,7 +636,7 @@ class RolloutBuffer:
             dtype=np.float32,
             expected_shape=(
                 self.num_agents,
-                *self.obs_shape,
+                *self.share_obs_shape,
             ),
             name="share_obs",
         )
