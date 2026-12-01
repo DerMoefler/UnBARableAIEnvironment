@@ -1329,6 +1329,20 @@ def main(
                     obs_raw=next_obs_raw,
                 )
 
+                if terminated:
+                    continuation_masks = np.zeros(
+                        (
+                            reward_adapter.num_agents,
+                            1,
+                        ),
+                        dtype=np.float32,
+                    )
+                else:
+                    continuation_masks = np.asarray(
+                        next_prepared.active_mask,
+                        dtype=np.float32,
+                    ).copy()
+
                 prepared_by_team[
                     reward_team_id
                 ] = next_prepared
@@ -1396,7 +1410,7 @@ def main(
                             ].value_predictions
                         ),
                         rewards=reward_array,
-                        masks=masks,
+                        masks=continuation_masks,
                         active_masks=(
                             pending[
                                 "prepared"
@@ -1779,13 +1793,13 @@ def main(
                 entropy,
                 float(
                     train_info.get(
-                        "actor_grad_norm",
+                        "actor_grad_norm_before_clip",
                         0.0,
                     )
                 ),
                 float(
                     train_info.get(
-                        "critic_grad_norm",
+                        "critic_grad_norm_before_clip",
                         0.0,
                     )
                 ),

@@ -1,345 +1,894 @@
+from __future__ import annotations
+
+from collections.abc import Iterator, Sequence
+from typing import Any
+
 import numpy as np
 import torch
 
 
 class RolloutBuffer:
     """
-    Shared replay buffer for MAPPO training.
+    Feed-forward rollout buffer for MAPPO.
 
-    Stores trajectories collected during rollout and provides generators
-    that yield mini-batches for training.
+    State arrays use T + 1 entries:
 
-    Parameters
-    ----------
-    num_agents : int
-        Number of agents in the environment.
-    obs_shape : tuple or list
-        Shape of a single observation.
-    action_shape : tuple or list
-        Shape of a single action.
-    buffer_size : int
-        Maximum number of transitions stored in the buffer.
-    device : torch.device, optional
-        Torch device used for training, by default torch.device("cpu").
-    action_dim : int, optional
-        Number of discrete actions represented by the available-action mask.
-        If omitted, it is inferred from `action_shape`.
+        share_obs[t]
+        obs[t]
+        value_preds[t]
+        returns[t]
+        masks[t]
+        active_masks[t]
+        available_actions[t]
 
-    Returns
-    -------
-    RolloutBuffer
-        A replay buffer instance with preallocated numpy arrays for storing
-        MAPPO rollout data.
+    Transition arrays use T entries:
 
-    Examples
-    --------
-    >>> buffer = RolloutBuffer(
-    ...     num_agents=2,
-    ...     obs_shape=(128,),
-    ...     action_shape=(1,),
-    ...     buffer_size=256
-    ... )
-    >>> buffer.step
-    0
+        actions[t]
+        action_log_probs[t]
+        rewards[t]
+
+    Mask semantics
+    --------------
+    active_masks[t]:
+        1 if the agent was alive and active when action[t] was selected.
+
+    masks[t + 1]:
+        1 if the trajectory of that individual agent continues into
+        state t + 1.
+
+        It must be zero when:
+        - the entire episode terminated, or
+        - the individual agent died during transition t -> t + 1.
+
+    This separation ensures that the last transition of a dying agent is
+    trained, but GAE does not propagate through states after the agent died.
     """
 
-    def __init__(self, num_agents: int, obs_shape, action_shape, buffer_size: int,
-                 device=torch.device("cpu"), action_dim=None):
-        """
-        Initializes the shared replay buffer and allocates storage arrays.
+    def __init__(
+        self,
+        num_agents: int,
+        obs_shape: Sequence[int],
+        action_shape: Sequence[int],
+        buffer_size: int,
+        device: torch.device = torch.device(
+            "cpu"
+        ),
+        action_dim: int | None = None,
+    ) -> None:
+        self.num_agents = (
+            self._positive_integer(
+                num_agents,
+                name="num_agents",
+            )
+        )
 
-        Parameters
-        ----------
-        self : RolloutBuffer
-            The replay buffer instance.
-        num_agents : int
-            Number of agents in the environment.
-        obs_shape : tuple or list
-            Shape of a single observation.
-        action_shape : tuple or list
-            Shape of a single action.
-        buffer_size : int
-            Maximum number of rollout steps stored in the buffer.
-        device : torch.device, optional
-            Torch device used for training, by default torch.device("cpu").
-        action_dim : int, optional
-            Number of discrete actions available to each agent. This is used
-            for the available_actions buffer. If None, it is inferred from
-            action_shape as a fallback.
+        self.buffer_size = (
+            self._positive_integer(
+                buffer_size,
+                name="buffer_size",
+            )
+        )
 
-        Returns
-        -------
-        None
+        self.obs_shape = self._normalize_shape(
+            obs_shape,
+            name="obs_shape",
+        )
 
-        Examples
-        --------
-        >>> buffer = RolloutBuffer(2, (64,), (1,), 128)
-        >>> buffer.buffer_size
-        128
-        >>> buffer.num_agents
-        2
-        """
-        self.num_agents = num_agents
-        self.buffer_size = buffer_size
-        self.device = device
+        self.action_shape = (
+            self._normalize_shape(
+                action_shape,
+                name="action_shape",
+            )
+        )
 
-        # Determine action_dim for available_actions.
-        #
-        # Important:
-        # - action_shape describes the stored selected action, e.g. (1,)
-        # - action_dim describes the number of possible discrete actions, e.g. 5
-        #
-        # If action_dim is not explicitly provided, we infer a fallback from
-        # action_shape to keep old constructor calls compatible.
+        self.device = torch.device(
+            device
+        )
+
         if action_dim is None:
-            if isinstance(action_shape, (tuple, list)) and len(action_shape) > 0:
-                action_dim = int(action_shape[0])
-            else:
-                action_dim = int(action_shape)
+            action_dim = (
+                self.action_shape[0]
+            )
 
-        self.action_dim = int(action_dim)
+        self.action_dim = (
+            self._positive_integer(
+                action_dim,
+                name="action_dim",
+            )
+        )
 
-        # Allocate buffers
-        self.share_obs = np.zeros((buffer_size + 1, *obs_shape), dtype=np.float32)
-        self.obs = np.zeros((buffer_size + 1, num_agents, *obs_shape), dtype=np.float32)
-        self.actions = np.zeros((buffer_size, num_agents, *action_shape), dtype=np.float32)
-        self.value_preds = np.zeros((buffer_size + 1, num_agents, 1), dtype=np.float32)
-        self.returns = np.zeros((buffer_size + 1, num_agents, 1), dtype=np.float32)
-        self.rewards = np.zeros((buffer_size, num_agents, 1), dtype=np.float32)
-        self.masks = np.ones((buffer_size + 1, num_agents, 1), dtype=np.float32)
-        self.active_masks = np.ones((buffer_size + 1, num_agents, 1), dtype=np.float32)
-        self.action_log_probs = np.zeros((buffer_size, num_agents, 1), dtype=np.float32)
-        self.rnn_states = np.zeros((buffer_size + 1, num_agents, 1), dtype=np.float32)  # Placeholder
-        self.rnn_states_critic = np.zeros((buffer_size + 1, num_agents, 1), dtype=np.float32)  # Placeholder
-        self.available_actions = np.ones((buffer_size + 1, num_agents, self.action_dim), dtype=np.float32)  # Placeholder
-        self.candidate_target_features = None
-        self.candidate_target_mask = None    
+        # -------------------------------------------------------
+        # State storage: T + 1
+        # -------------------------------------------------------
+
+        self.share_obs = np.zeros(
+            (
+                self.buffer_size + 1,
+                self.num_agents,
+                *self.obs_shape,
+            ),
+            dtype=np.float32,
+        )
+
+        self.obs = np.zeros(
+            (
+                self.buffer_size + 1,
+                self.num_agents,
+                *self.obs_shape,
+            ),
+            dtype=np.float32,
+        )
+
+        self.value_preds = np.zeros(
+            (
+                self.buffer_size + 1,
+                self.num_agents,
+                1,
+            ),
+            dtype=np.float32,
+        )
+
+        self.returns = np.zeros(
+            (
+                self.buffer_size + 1,
+                self.num_agents,
+                1,
+            ),
+            dtype=np.float32,
+        )
+
+        self.masks = np.ones(
+            (
+                self.buffer_size + 1,
+                self.num_agents,
+                1,
+            ),
+            dtype=np.float32,
+        )
+
+        self.active_masks = np.zeros(
+            (
+                self.buffer_size + 1,
+                self.num_agents,
+                1,
+            ),
+            dtype=np.float32,
+        )
+
+        self.available_actions = np.ones(
+            (
+                self.buffer_size + 1,
+                self.num_agents,
+                self.action_dim,
+            ),
+            dtype=np.float32,
+        )
+
+        # RNN state shapes are discovered during the first insert.
+        self.rnn_states: (
+            np.ndarray | None
+        ) = None
+
+        self.rnn_states_critic: (
+            np.ndarray | None
+        ) = None
+
+        # -------------------------------------------------------
+        # Transition storage: T
+        # -------------------------------------------------------
+
+        self.actions = np.zeros(
+            (
+                self.buffer_size,
+                self.num_agents,
+                *self.action_shape,
+            ),
+            dtype=np.int64,
+        )
+
+        self.action_log_probs = np.zeros(
+            (
+                self.buffer_size,
+                self.num_agents,
+                1,
+            ),
+            dtype=np.float32,
+        )
+
+        self.rewards = np.zeros(
+            (
+                self.buffer_size,
+                self.num_agents,
+                1,
+            ),
+            dtype=np.float32,
+        )
+
+        self.candidate_target_features: (
+            np.ndarray | None
+        ) = None
+
+        self.candidate_target_mask: (
+            np.ndarray | None
+        ) = None
 
         self.step = 0
 
-    def insert(
-        self,
-        share_obs,
-        obs,
-        rnn_states,
-        rnn_states_critic,
-        actions,
-        action_log_probs,
-        value_preds,
-        rewards,
-        masks,
-        active_masks=None,
-        available_actions=None,
-        candidate_target_features=None,
-        candidate_target_mask=None,
-    ):
-        """
-        Inserts one transition into the replay buffer.
+    # -----------------------------------------------------------
+    # Validation
+    # -----------------------------------------------------------
 
-        Parameters
-        ----------
-        self : RolloutBuffer
-            The replay buffer instance.
-        share_obs : np.ndarray
-            Shared or centralized observation stored for the current timestep.
-        obs : np.ndarray
-            Per-agent observations for the current timestep.
-        actions : np.ndarray
-        Actions taken by the agents at the current timestep.
-        action_log_probs : np.ndarray
-        Log-probabilities of the selected actions.
-        value_preds : np.ndarray
-            Critic value predictions for the current timestep.
-        rewards : np.ndarray
-            Rewards received after executing the actions.
-        masks : np.ndarray
-            Mask values indicating whether the episode continues at the next timestep.
-        active_masks : np.ndarray
-            Masks indicating whether an agent is active.
-        available_actions : np.ndarray, optional
-            Legal/available actions for the next timestep, by default None.
-
-        Returns
-        -------
-        None
-
-        Examples
-        --------
-        >>> buffer = RolloutBuffer(2, (4,), (1,), 8)
-        >>> share_obs = np.zeros((4,), dtype=np.float32)
-        >>> obs = np.zeros((2, 4), dtype=np.float32)
-        >>> actions = np.zeros((2, 1), dtype=np.float32)
-        >>> action_log_probs = np.zeros((2, 1), dtype=np.float32)
-        >>> value_preds = np.zeros((2, 1), dtype=np.float32)
-        >>> rewards = np.ones((2, 1), dtype=np.float32)
-        >>> masks = np.ones((2, 1), dtype=np.float32)
-        >>> active_masks = np.ones((2, 1), dtype=np.float32)
-        >>> buffer.insert(share_obs, obs, actions, action_log_probs, value_preds, rewards, masks, active_masks)
-        >>> buffer.step
-        1
-        """
-        if self.step >= self.buffer_size:
-            raise RuntimeError(
-                "Replay buffer is full. Call reset() before inserting "
-                f"more than {self.buffer_size} transitions."
+    @staticmethod
+    def _positive_integer(
+        value: Any,
+        *,
+        name: str,
+    ) -> int:
+        if (
+            not isinstance(value, int)
+            or isinstance(value, bool)
+            or value <= 0
+        ):
+            raise ValueError(
+                f"{name} must be a positive "
+                f"integer, got {value!r}."
             )
 
-        self.share_obs[self.step] = share_obs
-        self.obs[self.step] = obs
-        self.actions[self.step] = actions
-        self.action_log_probs[self.step] = action_log_probs
-        self.value_preds[self.step] = value_preds
-        self.rewards[self.step] = rewards
-        self.masks[self.step + 1] = masks
-        self.active_masks[self.step] = active_masks
+        return int(value)
 
-        if available_actions is not None:
-            available_actions = np.asarray(available_actions, dtype=np.float32)
+    @staticmethod
+    def _normalize_shape(
+        shape: Sequence[int],
+        *,
+        name: str,
+    ) -> tuple[int, ...]:
+        if not isinstance(
+            shape,
+            Sequence,
+        ):
+            raise TypeError(
+                f"{name} must be a sequence."
+            )
 
-            # If the buffer was created without explicit action_dim, it may have
-            # inferred action_dim from action_shape, e.g. action_shape=(1,).
-            # For discrete action spaces, available_actions can have a different
-            # final dimension, e.g. 7. Resize once if needed.
-            if available_actions.shape[-1] != self.available_actions.shape[-1]:
-                self.action_dim = int(available_actions.shape[-1])
-                new_available_actions = np.ones(
-                    (self.buffer_size + 1, self.num_agents, self.action_dim),
+        normalized = tuple(
+            int(dimension)
+            for dimension in shape
+        )
+
+        if not normalized:
+            raise ValueError(
+                f"{name} must not be empty."
+            )
+
+        if any(
+            dimension <= 0
+            for dimension in normalized
+        ):
+            raise ValueError(
+                f"{name} contains invalid "
+                f"dimensions: {normalized}."
+            )
+
+        return normalized
+
+    @staticmethod
+    def _array(
+        value: Any,
+        *,
+        dtype: np.dtype,
+        expected_shape: tuple[int, ...],
+        name: str,
+    ) -> np.ndarray:
+        array = np.asarray(
+            value,
+            dtype=dtype,
+        )
+
+        if array.shape != expected_shape:
+            raise ValueError(
+                f"{name} has an invalid shape: "
+                f"expected={expected_shape}, "
+                f"actual={array.shape}."
+            )
+
+        if (
+            np.issubdtype(
+                array.dtype,
+                np.floating,
+            )
+            and not np.isfinite(
+                array
+            ).all()
+        ):
+            bad_indices = np.argwhere(
+                ~np.isfinite(array)
+            )
+
+            raise FloatingPointError(
+                f"{name} contains non-finite "
+                f"values at "
+                f"{bad_indices.tolist()}."
+            )
+
+        return array
+
+    @staticmethod
+    def _validate_binary_mask(
+        mask: np.ndarray,
+        *,
+        name: str,
+    ) -> None:
+        if np.any(
+            (mask != 0.0)
+            & (mask != 1.0)
+        ):
+            raise ValueError(
+                f"{name} must contain only "
+                "0.0 and 1.0."
+            )
+
+    # -----------------------------------------------------------
+    # Dynamic storage
+    # -----------------------------------------------------------
+
+    def _store_rnn_states(
+        self,
+        rnn_states: Any,
+        rnn_states_critic: Any,
+    ) -> None:
+        actor_states = np.asarray(
+            rnn_states,
+            dtype=np.float32,
+        )
+
+        critic_states = np.asarray(
+            rnn_states_critic,
+            dtype=np.float32,
+        )
+
+        if (
+            actor_states.ndim < 2
+            or actor_states.shape[0]
+            != self.num_agents
+        ):
+            raise ValueError(
+                "rnn_states must start with "
+                "the num_agents dimension: "
+                f"expected first dimension "
+                f"{self.num_agents}, got "
+                f"{actor_states.shape}."
+            )
+
+        if (
+            critic_states.ndim < 2
+            or critic_states.shape[0]
+            != self.num_agents
+        ):
+            raise ValueError(
+                "rnn_states_critic must start "
+                "with the num_agents dimension: "
+                f"expected first dimension "
+                f"{self.num_agents}, got "
+                f"{critic_states.shape}."
+            )
+
+        if not np.isfinite(
+            actor_states
+        ).all():
+            raise FloatingPointError(
+                "rnn_states contains non-finite "
+                "values."
+            )
+
+        if not np.isfinite(
+            critic_states
+        ).all():
+            raise FloatingPointError(
+                "rnn_states_critic contains "
+                "non-finite values."
+            )
+
+        if self.rnn_states is None:
+            self.rnn_states = np.zeros(
+                (
+                    self.buffer_size + 1,
+                    *actor_states.shape,
+                ),
+                dtype=np.float32,
+            )
+
+        elif (
+            self.rnn_states.shape[1:]
+            != actor_states.shape
+        ):
+            raise ValueError(
+                "rnn_states shape changed "
+                "during rollout: "
+                f"expected="
+                f"{self.rnn_states.shape[1:]}, "
+                f"actual={actor_states.shape}."
+            )
+
+        if (
+            self.rnn_states_critic
+            is None
+        ):
+            self.rnn_states_critic = (
+                np.zeros(
+                    (
+                        self.buffer_size + 1,
+                        *critic_states.shape,
+                    ),
                     dtype=np.float32,
                 )
+            )
 
-                steps_to_copy = min(
-                    self.available_actions.shape[0],
-                    new_available_actions.shape[0],
-                )
-                agents_to_copy = min(
-                    self.available_actions.shape[1],
-                    new_available_actions.shape[1],
-                )
-                actions_to_copy = min(
-                    self.available_actions.shape[2],
-                    new_available_actions.shape[2],
-                )
+        elif (
+            self.rnn_states_critic
+            .shape[1:]
+            != critic_states.shape
+        ):
+            raise ValueError(
+                "rnn_states_critic shape changed "
+                "during rollout: "
+                f"expected="
+                f"{self.rnn_states_critic.shape[1:]}, "
+                f"actual={critic_states.shape}."
+            )
 
-                new_available_actions[
-                    :steps_to_copy,
-                    :agents_to_copy,
-                    :actions_to_copy,
-                ] = self.available_actions[
-                    :steps_to_copy,
-                    :agents_to_copy,
-                    :actions_to_copy,
-                ]
+        self.rnn_states[
+            self.step
+        ] = actor_states
 
-                self.available_actions = new_available_actions
+        self.rnn_states_critic[
+            self.step
+        ] = critic_states
 
-            self.available_actions[self.step] = available_actions
+    def _store_target_data(
+        self,
+        candidate_target_features: Any,
+        candidate_target_mask: Any,
+    ) -> None:
+        features = np.asarray(
+            candidate_target_features,
+            dtype=np.float32,
+        )
 
-            if candidate_target_features is not None:
-                target_features = np.asarray(
-                    candidate_target_features,
+        target_mask = np.asarray(
+            candidate_target_mask,
+            dtype=np.bool_,
+        )
+
+        if features.ndim != 3:
+            raise ValueError(
+                "candidate_target_features must "
+                "have shape [num_agents, "
+                "num_candidates, feature_dim], "
+                f"got {features.shape}."
+            )
+
+        if features.shape[0] != (
+            self.num_agents
+        ):
+            raise ValueError(
+                "candidate_target_features has "
+                "the wrong agent count: "
+                f"expected={self.num_agents}, "
+                f"actual={features.shape[0]}."
+            )
+
+        if target_mask.ndim != 2:
+            raise ValueError(
+                "candidate_target_mask must have "
+                "shape [num_agents, "
+                "num_candidates], "
+                f"got {target_mask.shape}."
+            )
+
+        if target_mask.shape[0] != (
+            self.num_agents
+        ):
+            raise ValueError(
+                "candidate_target_mask has "
+                "the wrong agent count: "
+                f"expected={self.num_agents}, "
+                f"actual={target_mask.shape[0]}."
+            )
+
+        if (
+            features.shape[1]
+            != target_mask.shape[1]
+        ):
+            raise ValueError(
+                "Target candidate count differs "
+                "between features and mask: "
+                f"features={features.shape[1]}, "
+                f"mask={target_mask.shape[1]}."
+            )
+
+        if not np.isfinite(
+            features
+        ).all():
+            raise FloatingPointError(
+                "candidate_target_features "
+                "contains non-finite values."
+            )
+
+        if (
+            self.candidate_target_features
+            is None
+        ):
+            self.candidate_target_features = (
+                np.zeros(
+                    (
+                        self.buffer_size,
+                        *features.shape,
+                    ),
                     dtype=np.float32,
                 )
+            )
 
-                if target_features.shape[0] != self.num_agents:
-                    raise ValueError(
-                        "candidate_target_features must have num_agents "
-                        f"as first dimension; got {target_features.shape}"
-                    )
+        elif (
+            self.candidate_target_features
+            .shape[1:]
+            != features.shape
+        ):
+            raise ValueError(
+                "candidate_target_features shape "
+                "changed during rollout: "
+                f"expected="
+                f"{self.candidate_target_features.shape[1:]}, "
+                f"actual={features.shape}."
+            )
 
-                expected_shape = (self.buffer_size, *target_features.shape)
-
-                if self.candidate_target_features is None:
-                    self.candidate_target_features = np.zeros(
-                        expected_shape,
-                        dtype=np.float32,
-                    )
-                elif self.candidate_target_features.shape[1:] != target_features.shape:
-                    raise ValueError(
-                        "candidate_target_features shape changed: "
-                        f"expected {self.candidate_target_features.shape[1:]}, "
-                        f"got {target_features.shape}"
-                    )
-
-                self.candidate_target_features[self.step] = target_features
-
-
-            if candidate_target_mask is not None:
-                target_mask = np.asarray(
-                    candidate_target_mask,
+        if (
+            self.candidate_target_mask
+            is None
+        ):
+            self.candidate_target_mask = (
+                np.zeros(
+                    (
+                        self.buffer_size,
+                        *target_mask.shape,
+                    ),
                     dtype=np.bool_,
                 )
+            )
 
-                if target_mask.shape[0] != self.num_agents:
-                    raise ValueError(
-                        "candidate_target_mask must have num_agents "
-                        f"as first dimension; got {target_mask.shape}"
-                    )
+        elif (
+            self.candidate_target_mask
+            .shape[1:]
+            != target_mask.shape
+        ):
+            raise ValueError(
+                "candidate_target_mask shape "
+                "changed during rollout: "
+                f"expected="
+                f"{self.candidate_target_mask.shape[1:]}, "
+                f"actual={target_mask.shape}."
+            )
 
-                expected_shape = (self.buffer_size, *target_mask.shape)
+        self.candidate_target_features[
+            self.step
+        ] = features
 
-                if self.candidate_target_mask is None:
-                    self.candidate_target_mask = np.zeros(
-                        expected_shape,
-                        dtype=np.bool_,
-                    )
-                elif self.candidate_target_mask.shape[1:] != target_mask.shape:
-                    raise ValueError(
-                        "candidate_target_mask shape changed: "
-                        f"expected {self.candidate_target_mask.shape[1:]}, "
-                        f"got {target_mask.shape}"
-                    )
+        self.candidate_target_mask[
+            self.step
+        ] = target_mask
 
-                self.candidate_target_mask[self.step] = target_mask
+    # -----------------------------------------------------------
+    # Insert
+    # -----------------------------------------------------------
+
+    def insert(
+        self,
+        share_obs: Any,
+        obs: Any,
+        rnn_states: Any,
+        rnn_states_critic: Any,
+        actions: Any,
+        action_log_probs: Any,
+        value_preds: Any,
+        rewards: Any,
+        masks: Any,
+        active_masks: Any,
+        available_actions: Any | None = None,
+        candidate_target_features: (
+            Any | None
+        ) = None,
+        candidate_target_mask: (
+            Any | None
+        ) = None,
+    ) -> None:
+        if self.step >= self.buffer_size:
+            raise RuntimeError(
+                "RolloutBuffer is full. "
+                "Call reset() before inserting "
+                "additional transitions."
+            )
+
+        share_obs_array = np.asarray(
+            share_obs,
+            dtype=np.float32,
+        )
+
+        # Support either one shared observation or
+        # one shared observation per agent.
+        if (
+            share_obs_array.shape
+            == self.obs_shape
+        ):
+            share_obs_array = np.broadcast_to(
+                share_obs_array,
+                (
+                    self.num_agents,
+                    *self.obs_shape,
+                ),
+            ).copy()
+
+        share_obs_array = self._array(
+            share_obs_array,
+            dtype=np.float32,
+            expected_shape=(
+                self.num_agents,
+                *self.obs_shape,
+            ),
+            name="share_obs",
+        )
+
+        obs_array = self._array(
+            obs,
+            dtype=np.float32,
+            expected_shape=(
+                self.num_agents,
+                *self.obs_shape,
+            ),
+            name="obs",
+        )
+
+        actions_array = self._array(
+            actions,
+            dtype=np.int64,
+            expected_shape=(
+                self.num_agents,
+                *self.action_shape,
+            ),
+            name="actions",
+        )
+
+        action_log_probs_array = (
+            self._array(
+                action_log_probs,
+                dtype=np.float32,
+                expected_shape=(
+                    self.num_agents,
+                    1,
+                ),
+                name="action_log_probs",
+            )
+        )
+
+        value_preds_array = self._array(
+            value_preds,
+            dtype=np.float32,
+            expected_shape=(
+                self.num_agents,
+                1,
+            ),
+            name="value_preds",
+        )
+
+        rewards_array = self._array(
+            rewards,
+            dtype=np.float32,
+            expected_shape=(
+                self.num_agents,
+                1,
+            ),
+            name="rewards",
+        )
+
+        continuation_masks = self._array(
+            masks,
+            dtype=np.float32,
+            expected_shape=(
+                self.num_agents,
+                1,
+            ),
+            name="masks",
+        )
+
+        current_active_masks = (
+            self._array(
+                active_masks,
+                dtype=np.float32,
+                expected_shape=(
+                    self.num_agents,
+                    1,
+                ),
+                name="active_masks",
+            )
+        )
+
+        self._validate_binary_mask(
+            continuation_masks,
+            name="masks",
+        )
+
+        self._validate_binary_mask(
+            current_active_masks,
+            name="active_masks",
+        )
+
+        self.share_obs[
+            self.step
+        ] = share_obs_array
+
+        self.obs[
+            self.step
+        ] = obs_array
+
+        self.actions[
+            self.step
+        ] = actions_array
+
+        self.action_log_probs[
+            self.step
+        ] = action_log_probs_array
+
+        self.value_preds[
+            self.step
+        ] = value_preds_array
+
+        self.rewards[
+            self.step
+        ] = rewards_array
+
+        # Transition t ends in state t + 1.
+        self.masks[
+            self.step + 1
+        ] = continuation_masks
+
+        # action[t] was selected in state t.
+        self.active_masks[
+            self.step
+        ] = current_active_masks
+
+        self._store_rnn_states(
+            rnn_states,
+            rnn_states_critic,
+        )
+
+        if available_actions is not None:
+            available_actions_array = (
+                self._array(
+                    available_actions,
+                    dtype=np.float32,
+                    expected_shape=(
+                        self.num_agents,
+                        self.action_dim,
+                    ),
+                    name="available_actions",
+                )
+            )
+
+            self.available_actions[
+                self.step
+            ] = (
+                available_actions_array
+            )
+
+        if (
+            candidate_target_features
+            is None
+        ) != (
+            candidate_target_mask is None
+        ):
+            raise ValueError(
+                "candidate_target_features and "
+                "candidate_target_mask must either "
+                "both be provided or both be None."
+            )
+
+        if (
+            candidate_target_features
+            is not None
+        ):
+            self._store_target_data(
+                candidate_target_features,
+                candidate_target_mask,
+            )
 
         self.step += 1
 
+    # -----------------------------------------------------------
+    # Returns
+    # -----------------------------------------------------------
+
     def compute_returns(
         self,
-        next_value,
-        gamma=0.99,
-        gae_lambda=0.95,
-    ):
+        next_value: Any,
+        gamma: float = 0.99,
+        gae_lambda: float = 0.95,
+    ) -> None:
         valid_steps = self.step
 
         if valid_steps <= 0:
             raise RuntimeError(
-                "Cannot compute returns for an empty buffer."
+                "Cannot compute returns for "
+                "an empty RolloutBuffer."
             )
 
-        next_value = np.asarray(
+        if not 0.0 <= gamma <= 1.0:
+            raise ValueError(
+                "gamma must be in [0, 1], "
+                f"got {gamma}."
+            )
+
+        if not 0.0 <= gae_lambda <= 1.0:
+            raise ValueError(
+                "gae_lambda must be in [0, 1], "
+                f"got {gae_lambda}."
+            )
+
+        next_value_array = self._array(
             next_value,
             dtype=np.float32,
+            expected_shape=(
+                self.num_agents,
+                1,
+            ),
+            name="next_value",
         )
 
-        expected_shape = (
-            self.num_agents,
-            1,
+        final_mask = self.masks[
+            valid_steps
+        ]
+
+        # No bootstrap for terminated trajectories
+        # or individually dead agents.
+        masked_next_value = (
+            next_value_array
+            * final_mask
         )
 
-        if next_value.shape != expected_shape:
-            raise ValueError(
-                "Invalid next value shape: "
-                f"expected {expected_shape}, "
-                f"got {next_value.shape}."
-            )
+        self.value_preds[
+            valid_steps
+        ] = masked_next_value
 
-        self.value_preds[valid_steps] = next_value
+        self.returns[
+            valid_steps
+        ] = masked_next_value
 
         gae = np.zeros(
-            (self.num_agents, 1),
+            (
+                self.num_agents,
+                1,
+            ),
             dtype=np.float32,
         )
 
-        for step in reversed(range(valid_steps)):
-            next_non_terminal = self.masks[step + 1]
-            next_value_step = self.value_preds[step + 1]
+        for step in reversed(
+            range(valid_steps)
+        ):
+            next_non_terminal = (
+                self.masks[
+                    step + 1
+                ]
+            )
 
             delta = (
-                self.rewards[step]
+                self.rewards[
+                    step
+                ]
                 + gamma
-                * next_value_step
+                * self.value_preds[
+                    step + 1
+                ]
                 * next_non_terminal
-                - self.value_preds[step]
+                - self.value_preds[
+                    step
+                ]
             )
 
             gae = (
@@ -350,365 +899,294 @@ class RolloutBuffer:
                 * gae
             )
 
-            self.returns[step] = (
-                gae + self.value_preds[step]
+            self.returns[
+                step
+            ] = (
+                gae
+                + self.value_preds[
+                    step
+                ]
             )
 
-        self.returns[valid_steps] = next_value
+        if not np.isfinite(
+            self.returns[
+                :valid_steps + 1
+            ]
+        ).all():
+            raise FloatingPointError(
+                "Computed returns contain "
+                "NaN or infinity."
+            )
+
+    # -----------------------------------------------------------
+    # Flattening
+    # -----------------------------------------------------------
+
+    def _flatten(
+        self,
+        array: np.ndarray,
+    ) -> np.ndarray:
+        return array[
+            :self.step
+        ].reshape(
+            self.step
+            * self.num_agents,
+            *array.shape[2:],
+        )
+
+    # -----------------------------------------------------------
+    # Feed-forward generator
+    # -----------------------------------------------------------
 
     def feed_forward_generator(
         self,
-        advantages,
-        num_mini_batch,
-    ):
-        """
-        Generate PPO mini-batches flattened over time and agents.
-
-        Input storage:
-            obs:               [T, N, obs_dim]
-            actions:           [T, N, action_width]
-            available_actions: [T, N, action_dim]
-
-        Generated batches:
-            obs:               [B, obs_dim]
-            actions:           [B, action_width]
-            available_actions: [B, action_dim]
-        """
-        valid_steps = self.step
-
-        if valid_steps <= 0:
+        advantages: Any,
+        num_mini_batch: int,
+    ) -> Iterator[tuple[Any, ...]]:
+        if self.step <= 0:
             raise RuntimeError(
-                "Cannot generate training batches from an empty buffer."
+                "Cannot train from an empty "
+                "RolloutBuffer."
             )
 
-        if num_mini_batch <= 0:
-            raise ValueError(
-                "num_mini_batch must be greater than zero."
+        num_mini_batch = (
+            self._positive_integer(
+                num_mini_batch,
+                name="num_mini_batch",
             )
+        )
 
-        advantages = np.asarray(
+        advantages_array = np.asarray(
             advantages,
             dtype=np.float32,
-        )[:valid_steps]
+        )
 
-        expected_advantage_prefix = (
-            valid_steps,
+        expected_shape = (
+            self.step,
             self.num_agents,
+            1,
         )
 
-        if advantages.shape[:2] != expected_advantage_prefix:
+        if (
+            advantages_array.shape
+            != expected_shape
+        ):
             raise ValueError(
-                "Invalid advantages shape: expected prefix "
-                f"{expected_advantage_prefix}, got {advantages.shape}."
+                "advantages has an invalid shape: "
+                f"expected={expected_shape}, "
+                f"actual="
+                f"{advantages_array.shape}."
             )
 
-        total_samples = valid_steps * self.num_agents
+        if self.rnn_states is None:
+            raise RuntimeError(
+                "No rnn_states were inserted."
+            )
 
-        if num_mini_batch > total_samples:
+        if (
+            self.rnn_states_critic
+            is None
+        ):
+            raise RuntimeError(
+                "No rnn_states_critic were "
+                "inserted."
+            )
+
+        total_samples = (
+            self.step
+            * self.num_agents
+        )
+
+        if (
+            num_mini_batch
+            > total_samples
+        ):
             raise ValueError(
-                "num_mini_batch cannot exceed the number of "
-                f"samples: batches={num_mini_batch}, "
-                f"samples={total_samples}."
+                "num_mini_batch cannot exceed "
+                "the sample count: "
+                f"num_mini_batch="
+                f"{num_mini_batch}, "
+                f"total_samples="
+                f"{total_samples}."
             )
 
-        # share_obs ist einmal pro Zeitschritt gespeichert.
-        # Jeder Agent desselben Schritts erhält denselben zentralen Zustand.
-        share_obs_flat = np.repeat(
-            self.share_obs[:valid_steps, None, ...],
-            self.num_agents,
-            axis=1,
-        ).reshape(
-            total_samples,
-            *self.share_obs.shape[1:],
-        )
-
-        obs_flat = self.obs[:valid_steps].reshape(
-            total_samples,
-            *self.obs.shape[2:],
-        )
-
-        rnn_states_flat = self.rnn_states[:valid_steps].reshape(
-            total_samples,
-            *self.rnn_states.shape[2:],
-        )
-
-        rnn_states_critic_flat = (
-            self.rnn_states_critic[:valid_steps].reshape(
+        fields = (
+            self._flatten(
+                self.share_obs
+            ),
+            self._flatten(
+                self.obs
+            ),
+            self._flatten(
+                self.rnn_states
+            ),
+            self._flatten(
+                self.rnn_states_critic
+            ),
+            self._flatten(
+                self.actions
+            ),
+            self._flatten(
+                self.value_preds
+            ),
+            self._flatten(
+                self.returns
+            ),
+            self._flatten(
+                self.masks
+            ),
+            self._flatten(
+                self.active_masks
+            ),
+            self._flatten(
+                self.action_log_probs
+            ),
+            advantages_array.reshape(
                 total_samples,
-                *self.rnn_states_critic.shape[2:],
-            )
-        )
-
-        actions_flat = self.actions[:valid_steps].reshape(
-            total_samples,
-            *self.actions.shape[2:],
-        )
-
-        value_preds_flat = self.value_preds[:valid_steps].reshape(
-            total_samples,
-            *self.value_preds.shape[2:],
-        )
-
-        returns_flat = self.returns[:valid_steps].reshape(
-            total_samples,
-            *self.returns.shape[2:],
-        )
-
-        masks_flat = self.masks[:valid_steps].reshape(
-            total_samples,
-            *self.masks.shape[2:],
-        )
-
-        active_masks_flat = self.active_masks[:valid_steps].reshape(
-            total_samples,
-            *self.active_masks.shape[2:],
-        )
-
-        old_action_log_probs_flat = (
-            self.action_log_probs[:valid_steps].reshape(
-                total_samples,
-                *self.action_log_probs.shape[2:],
-            )
-        )
-
-        advantages_flat = advantages.reshape(
-            total_samples,
-            *advantages.shape[2:],
-        )
-
-        available_actions_flat = (
-            self.available_actions[:valid_steps].reshape(
-                total_samples,
-                self.action_dim,
-            )
-        )
-
-        if self.candidate_target_features is None:
-            candidate_target_features_flat = None
-        else:
-            candidate_target_features_flat = (
-                self.candidate_target_features[:valid_steps].reshape(
-                    total_samples,
-                    *self.candidate_target_features.shape[2:],
+                1,
+            ),
+            self._flatten(
+                self.available_actions
+            ),
+            (
+                None
+                if self.candidate_target_features
+                is None
+                else self._flatten(
+                    self.candidate_target_features
                 )
-            )
-
-        if self.candidate_target_mask is None:
-            candidate_target_mask_flat = None
-        else:
-            candidate_target_mask_flat = (
-                self.candidate_target_mask[:valid_steps].reshape(
-                    total_samples,
-                    *self.candidate_target_mask.shape[2:],
+            ),
+            (
+                None
+                if self.candidate_target_mask
+                is None
+                else self._flatten(
+                    self.candidate_target_mask
                 )
-            )
-
-        permutation = np.random.permutation(total_samples)
-
-        # array_split verliert keine Samples, falls total_samples nicht
-        # glatt durch num_mini_batch teilbar ist.
-        mini_batches = np.array_split(
-            permutation,
-            num_mini_batch,
+            ),
         )
 
-        for batch_indices in mini_batches:
+        permutation = (
+            np.random.permutation(
+                total_samples
+            )
+        )
+
+        for batch_indices in (
+            np.array_split(
+                permutation,
+                num_mini_batch,
+            )
+        ):
             if batch_indices.size == 0:
                 continue
 
-            share_obs_batch = share_obs_flat[batch_indices]
-            obs_batch = obs_flat[batch_indices]
-            rnn_states_batch = rnn_states_flat[batch_indices]
-            rnn_states_critic_batch = (
-                rnn_states_critic_flat[batch_indices]
-            )
-            actions_batch = actions_flat[batch_indices]
-            value_preds_batch = value_preds_flat[batch_indices]
-            return_batch = returns_flat[batch_indices]
-            masks_batch = masks_flat[batch_indices]
-            active_masks_batch = active_masks_flat[batch_indices]
-            old_action_log_probs_batch = (
-                old_action_log_probs_flat[batch_indices]
-            )
-            adv_targ = advantages_flat[batch_indices]
-            available_actions_batch = (
-                available_actions_flat[batch_indices]
-            )
-
-            candidate_target_features_batch = (
+            yield tuple(
                 None
-                if candidate_target_features_flat is None
-                else candidate_target_features_flat[batch_indices]
+                if field is None
+                else field[
+                    batch_indices
+                ]
+                for field in fields
             )
 
-            candidate_target_mask_batch = (
-                None
-                if candidate_target_mask_flat is None
-                else candidate_target_mask_flat[batch_indices]
-            )
+    def recurrent_generator(
+        self,
+        advantages: Any,
+        num_mini_batch: int,
+        data_chunk_length: int,
+    ) -> Iterator[tuple[Any, ...]]:
+        raise NotImplementedError(
+            "Recurrent MAPPO batching is not "
+            "implemented. Set "
+            "use_recurrent_policy=False."
+        )
 
-            # Fehler möglichst nah am Buffer erkennen.
-            batch_size = len(batch_indices)
+    def naive_recurrent_generator(
+        self,
+        advantages: Any,
+        num_mini_batch: int,
+    ) -> Iterator[tuple[Any, ...]]:
+        raise NotImplementedError(
+            "Naive recurrent MAPPO batching is "
+            "not implemented. Set "
+            "use_naive_recurrent_policy=False."
+        )
 
-            if obs_batch.shape[0] != batch_size:
-                raise RuntimeError(
-                    f"Invalid obs batch shape: {obs_batch.shape}."
-                )
+    # -----------------------------------------------------------
+    # Reset
+    # -----------------------------------------------------------
 
-            if actions_batch.shape != (
-                batch_size,
-                *self.actions.shape[2:],
-            ):
-                raise RuntimeError(
-                    f"Invalid actions batch shape: {actions_batch.shape}."
-                )
-
-            if available_actions_batch.shape != (
-                batch_size,
-                self.action_dim,
-            ):
-                raise RuntimeError(
-                    "Invalid available-actions batch shape: "
-                    f"expected {(batch_size, self.action_dim)}, "
-                    f"got {available_actions_batch.shape}."
-                )
-
-            if candidate_target_features_batch is not None:
-                if candidate_target_features_batch.shape[0] != batch_size:
-                    raise RuntimeError(
-                        "Invalid target-feature batch shape: "
-                        f"{candidate_target_features_batch.shape}."
-                    )
-
-            if candidate_target_mask_batch is not None:
-                if candidate_target_mask_batch.shape[0] != batch_size:
-                    raise RuntimeError(
-                        "Invalid target-mask batch shape: "
-                        f"{candidate_target_mask_batch.shape}."
-                    )
-
-            yield (
-                share_obs_batch,
-                obs_batch,
-                rnn_states_batch,
-                rnn_states_critic_batch,
-                actions_batch,
-                value_preds_batch,
-                return_batch,
-                masks_batch,
-                active_masks_batch,
-                old_action_log_probs_batch,
-                adv_targ,
-                available_actions_batch,
-                candidate_target_features_batch,
-                candidate_target_mask_batch,
-            )
-
-    def recurrent_generator(self, advantages, num_mini_batch, data_chunk_length):
-        """
-        Generates mini-batches for recurrent network training.
-
-        Currently this method falls back to the feed-forward generator and does
-        not yet implement recurrent sequence chunking.
-
-        Parameters
-        ----------
-        self : RolloutBuffer
-            The replay buffer instance.
-        advantages : np.ndarray
-            Precomputed advantage estimates for all stored transitions.
-        num_mini_batch : int
-            Number of mini-batches to generate.
-        data_chunk_length : int
-            Length of sequence chunks intended for recurrent training.
-
-        Returns
-        -------
-        generator : generator
-            A generator yielding mini-batches. Currently identical to
-            `feed_forward_generator`.
-
-        Examples
-        --------
-        >>> buffer = RolloutBuffer(2, (4,), (1,), 8)
-        >>> advantages = np.zeros((8, 2, 1), dtype=np.float32)
-        >>> gen = buffer.recurrent_generator(advantages, 2, 4)
-        >>> batch = next(gen)
-        >>> len(batch)
-        12
-        """
-        return self.feed_forward_generator(advantages, num_mini_batch)
-
-    def naive_recurrent_generator(self, advantages, num_mini_batch):
-        """
-        Generates mini-batches for naive recurrent training.
-
-        Currently this method falls back to the feed-forward generator and does
-        not yet implement a dedicated naive recurrent batching strategy.
-
-        Parameters
-        ----------
-        self : RolloutBuffer
-            The replay buffer instance.
-        advantages : np.ndarray
-            Precomputed advantage estimates for all stored transitions.
-        num_mini_batch : int
-            Number of mini-batches to generate.
-
-        Returns
-        -------
-        generator : generator
-            A generator yielding mini-batches. Currently identical to
-            `feed_forward_generator`.
-
-        Examples
-        --------
-        >>> buffer = RolloutBuffer(2, (4,), (1,), 8)
-        >>> advantages = np.zeros((8, 2, 1), dtype=np.float32)
-        >>> gen = buffer.naive_recurrent_generator(advantages, 2)
-        >>> batch = next(gen)
-        >>> len(batch)
-        12
-        """
-        return self.feed_forward_generator(advantages, num_mini_batch)
-
-    def reset(self):
-        """
-        Resets the replay buffer to its initial empty state.
-
-        Parameters
-        ----------
-        self : RolloutBuffer
-            The replay buffer instance.
-
-        Returns
-        -------
-        None
-
-        Examples
-        --------
-        >>> buffer = RolloutBuffer(2, (4,), (1,), 8)
-        >>> buffer.step = 5
-        >>> buffer.reset()
-        >>> buffer.step
-        0
-        """
+    def reset(
+        self,
+    ) -> None:
         self.step = 0
-        self.share_obs.fill(0.0)
-        self.obs.fill(0.0)
-        self.actions.fill(0.0)
-        self.value_preds.fill(0.0)
-        self.returns.fill(0.0)
-        self.rewards.fill(0.0)
-        self.masks.fill(1.0)
-        self.active_masks.fill(1.0)
-        self.action_log_probs.fill(0.0)
-        self.rnn_states.fill(0.0)
-        self.rnn_states_critic.fill(0.0)
-        self.available_actions.fill(1.0)
 
-        if self.candidate_target_features is not None:
-            self.candidate_target_features.fill(0.0)
+        self.share_obs.fill(
+            0.0
+        )
 
-        if self.candidate_target_mask is not None:
-            self.candidate_target_mask.fill(False)
+        self.obs.fill(
+            0.0
+        )
+
+        self.actions.fill(
+            0
+        )
+
+        self.value_preds.fill(
+            0.0
+        )
+
+        self.returns.fill(
+            0.0
+        )
+
+        self.rewards.fill(
+            0.0
+        )
+
+        self.masks.fill(
+            1.0
+        )
+
+        self.active_masks.fill(
+            0.0
+        )
+
+        self.action_log_probs.fill(
+            0.0
+        )
+
+        self.available_actions.fill(
+            1.0
+        )
+
+        if self.rnn_states is not None:
+            self.rnn_states.fill(
+                0.0
+            )
+
+        if (
+            self.rnn_states_critic
+            is not None
+        ):
+            self.rnn_states_critic.fill(
+                0.0
+            )
+
+        if (
+            self.candidate_target_features
+            is not None
+        ):
+            self.candidate_target_features.fill(
+                0.0
+            )
+
+        if (
+            self.candidate_target_mask
+            is not None
+        ):
+            self.candidate_target_mask.fill(
+                False
+            )

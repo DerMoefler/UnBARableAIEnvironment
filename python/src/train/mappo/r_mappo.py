@@ -144,18 +144,38 @@ class R_MAPPO:
         return_batch = check(return_batch).to(**self.tpdv)
         active_masks_batch = check(active_masks_batch).to(**self.tpdv)
 
-        values, action_log_probs, dist_entropy = self.policy.evaluate_actions(
-            share_obs_batch,
-            obs_batch,
-            rnn_states_batch,
-            rnn_states_critic_batch,
-            actions_batch,
-            masks_batch,
-            available_actions_batch,
-            active_masks_batch,
-            candidate_target_features_batch=candidate_target_features_batch,
-            candidate_target_mask_batch=candidate_target_mask_batch,
+        values, action_log_probs, entropy = (
+            self.policy.evaluate_actions(
+                share_obs_batch,
+                obs_batch,
+                rnn_states_batch,
+                rnn_states_critic_batch,
+                actions_batch,
+                masks_batch,
+                available_actions_batch,
+                active_masks_batch,
+                candidate_target_features_batch=(
+                    candidate_target_features_batch
+                ),
+                candidate_target_mask_batch=(
+                    candidate_target_mask_batch
+                ),
+            )
         )
+
+        if self._use_policy_active_masks:
+            active_agent_count = (
+                active_masks_batch.sum()
+            )
+
+            dist_entropy = (
+                entropy
+                * active_masks_batch
+            ).sum() / (
+                active_agent_count.clamp_min(1.0)
+            )
+        else:
+            dist_entropy = entropy.mean()
 
         value_active_masks_batch = active_masks_batch
         if return_batch.ndim == values.ndim + 1:
@@ -588,10 +608,13 @@ class R_MAPPO:
 
     def prep_training(self):
         self.policy.actor.train()
+        self.policy.target_scorer.train()
         self.policy.critic.train()
+
 
     def prep_rollout(self):
         self.policy.actor.eval()
+        self.policy.target_scorer.eval()
         self.policy.critic.eval()
 
     def _calculate_buffer_advantages(

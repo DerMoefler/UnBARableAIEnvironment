@@ -490,4 +490,8 @@ class R_MAPPO_Policy:
             log_probs[attack] += target_dist.log_prob(target_index[attack])
             entropy[attack] += target_dist.entropy()
 
-        return values, log_probs.unsqueeze(-1), entropy.mean()
+        return (
+            values,
+            log_probs.unsqueeze(-1),
+            entropy.unsqueeze(-1),
+        )
