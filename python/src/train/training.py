@@ -1807,13 +1807,13 @@ def main(
                 entropy,
                 float(
                     train_info.get(
-                        "actor_grad_norm_before_clip",
+                        "actor_grad_norm",
                         0.0,
                     )
                 ),
                 float(
                     train_info.get(
-                        "critic_grad_norm_before_clip",
+                        "critic_grad_norm",
                         0.0,
                     )
                 ),

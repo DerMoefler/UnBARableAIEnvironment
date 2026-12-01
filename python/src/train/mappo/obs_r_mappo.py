@@ -524,7 +524,7 @@ class RMAPPOObservationAdapter:
         return np.asarray(
             [
                 1.0,
-                float(self._field(enemy, "unit_def_id")),
+                self._unit_def_feature(enemy),
                 self._health_fraction(enemy),
                 self._scaled_position(enemy, "pos_x"),
                 self._scaled_position(enemy, "pos_y"),
@@ -591,12 +591,7 @@ class RMAPPOObservationAdapter:
         """
         result = np.asarray(
             [
-                float(
-                    self._field(
-                        unit,
-                        "unit_def_id",
-                    )
-                ),
+                self._unit_def_feature(unit),
                 self._health_fraction(unit),
                 self._scaled_position(
                     unit,
@@ -660,12 +655,7 @@ class RMAPPOObservationAdapter:
         result = np.asarray(
             [
                 1.0,
-                float(
-                    self._field(
-                        target,
-                        "unit_def_id",
-                    )
-                ),
+                self._unit_def_feature(target),
                 self._health_fraction(target),
                 self._relative_position(
                     target,
@@ -934,6 +924,11 @@ class RMAPPOObservationAdapter:
                 "Call reset_episode(obs_raw) after "
                 "environment.reset()."
             )
+
+    def _unit_def_feature(self, unit: Any) -> float:
+        # Roh-IDs sind groß und konstant je Unit-Typ. Solange nur ein
+        # Typ vorkommt, trägt das Feature keine Information.
+        return float(self._field(unit, "unit_def_id")) / 10000.0
 
     @staticmethod
     def _unwrap_unit(value: Any) -> Any:
