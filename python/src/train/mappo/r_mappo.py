@@ -144,38 +144,85 @@ class R_MAPPO:
         return_batch = check(return_batch).to(**self.tpdv)
         active_masks_batch = check(active_masks_batch).to(**self.tpdv)
 
-        values, action_log_probs, entropy = (
-            self.policy.evaluate_actions(
-                share_obs_batch,
-                obs_batch,
-                rnn_states_batch,
-                rnn_states_critic_batch,
-                actions_batch,
-                masks_batch,
-                available_actions_batch,
-                active_masks_batch,
-                candidate_target_features_batch=(
-                    candidate_target_features_batch
-                ),
-                candidate_target_mask_batch=(
-                    candidate_target_mask_batch
-                ),
-            )
+        (
+            values,
+            action_log_probs,
+            joint_entropy,
+            action_entropy,
+            target_entropy,
+        ) = self.policy.evaluate_actions(
+            share_obs_batch,
+            obs_batch,
+            rnn_states_batch,
+            rnn_states_critic_batch,
+            actions_batch,
+            masks_batch,
+            available_actions_batch,
+            active_masks_batch,
+            candidate_target_features_batch=(
+                candidate_target_features_batch
+            ),
+            candidate_target_mask_batch=(
+                candidate_target_mask_batch
+            ),
         )
 
         if self._use_policy_active_masks:
             active_agent_count = (
                 active_masks_batch.sum()
+                .clamp_min(1.0)
             )
 
             dist_entropy = (
-                entropy
+                joint_entropy
                 * active_masks_batch
-            ).sum() / (
-                active_agent_count.clamp_min(1.0)
+            ).sum() / active_agent_count
+
+            mean_action_entropy = (
+                action_entropy
+                * active_masks_batch
+            ).sum() / active_agent_count
+
+            mean_target_entropy = (
+                target_entropy
+                * active_masks_batch
+            ).sum() / active_agent_count
+
+            attack_actions = (
+                actions_batch[..., 0]
+                == self.policy.attack_action_index
+            )
+
+            attack_actions = check(
+                attack_actions
+            ).to(
+                device=self.device,
+                dtype=torch.float32,
+            )
+
+            active_attacks = (
+                attack_actions
+                * active_masks_batch.squeeze(-1)
+            )
+
+            attack_fraction = (
+                active_attacks.sum()
+                / active_agent_count
             )
         else:
-            dist_entropy = entropy.mean()
+            dist_entropy = joint_entropy.mean()
+            mean_action_entropy = action_entropy.mean()
+            mean_target_entropy = target_entropy.mean()
+
+            attack_actions = (
+                check(actions_batch)[..., 0]
+                == self.policy.attack_action_index
+            ).to(
+                device=self.device,
+                dtype=torch.float32,
+            )
+
+            attack_fraction = attack_actions.mean()
 
         value_active_masks_batch = active_masks_batch
         if return_batch.ndim == values.ndim + 1:
@@ -261,110 +308,18 @@ class R_MAPPO:
 
         self.policy.critic_optimizer.step()
 
-        return value_loss, critic_grad_norm, policy_loss, dist_entropy, actor_grad_norm, imp_weights
-
-    def train(self, buffer, update_actor=True):
-
-        log_callback = getattr(self, "log_callback", None)
-        log_level = getattr(self, "log_level", 1)
-        
-        valid_steps = buffer.step
-
-        if valid_steps <= 0:
-            raise RuntimeError(
-                "Cannot train MAPPO with an empty replay buffer."
-            )
-
-        if self._use_popart or self._use_valuenorm:
-            advantages = (
-                buffer.returns[:valid_steps]
-                - self.value_normalizer.denormalize(
-                    buffer.value_preds[:valid_steps]
-                )
-            )
-        else:
-            advantages = (
-                buffer.returns[:valid_steps]
-                - buffer.value_preds[:valid_steps]
-            )
-
-        advantages_copy = advantages.copy()
-
-        active_masks = buffer.active_masks[:valid_steps]
-
-        advantages_copy[active_masks == 0.0] = np.nan
-
-        mean_advantages = np.nanmean(advantages_copy)
-        std_advantages = np.nanstd(advantages_copy)
-
-        if not np.isfinite(mean_advantages):
-            raise FloatingPointError(
-                "Advantage mean is not finite. "
-                "All samples may be inactive."
-            )
-
-        if not np.isfinite(std_advantages):
-            raise FloatingPointError(
-                "Advantage standard deviation is not finite."
-            )
-
-        advantages = (advantages - mean_advantages) / (std_advantages + 1e-5)
-
-        train_info = {
-            "value_loss": 0,
-            "policy_loss": 0,
-            "dist_entropy": 0,
-            "actor_grad_norm": 0,
-            "critic_grad_norm": 0,
-            "ratio": 0,
-        }
-
-        for _ in range(self.ppo_epoch):
-            if self._use_recurrent_policy:
-                data_generator = buffer.recurrent_generator(
-                    advantages, self.num_mini_batch, self.data_chunk_length
-                )
-            elif self._use_naive_recurrent:
-                data_generator = buffer.naive_recurrent_generator(
-                    advantages, self.num_mini_batch
-                )
-            else:
-                data_generator = buffer.feed_forward_generator(
-                    advantages, self.num_mini_batch
-                )
-
-            for sample in data_generator:
-                (
-                    value_loss,
-                    critic_grad_norm,
-                    policy_loss,
-                    dist_entropy,
-                    actor_grad_norm,
-                    imp_weights,
-                ) = self.ppo_update(sample, update_actor)
-
-                train_info["value_loss"] += value_loss.item()
-                train_info["policy_loss"] += policy_loss.item()
-                train_info["dist_entropy"] += dist_entropy.item()
-                train_info["actor_grad_norm"] += actor_grad_norm
-                train_info["critic_grad_norm"] += critic_grad_norm
-                train_info["ratio"] += imp_weights.mean()
-
-        num_updates = self.ppo_epoch * self.num_mini_batch
-        for key in train_info:
-            train_info[key] /= num_updates
-
-        if log_callback is not None and log_level >= 2:
-            log_callback(
-                2,
-                "ppo_update_completed",
-                **{
-                    key: float(value)
-                    for key, value in train_info.items()
-                },
-            )
-
-        return train_info
+        return (
+            value_loss,
+            critic_grad_norm,
+            policy_loss,
+            dist_entropy,
+            mean_action_entropy,
+            mean_target_entropy,
+            mean_target_entropy_on_attack,
+            attack_fraction,
+            actor_grad_norm,
+            imp_weights,
+        )
 
     def train_multiple(
         self,
@@ -518,6 +473,10 @@ class R_MAPPO:
             "value_loss": 0.0,
             "policy_loss": 0.0,
             "dist_entropy": 0.0,
+            "action_entropy": 0.0,
+            "target_entropy": 0.0,
+            "target_entropy_on_attack": 0.0,
+            "attack_fraction": 0.0,
             "actor_grad_norm": 0.0,
             "critic_grad_norm": 0.0,
             "ratio": 0.0,
@@ -541,6 +500,10 @@ class R_MAPPO:
                     critic_grad_norm,
                     policy_loss,
                     dist_entropy,
+                    action_entropy,
+                    target_entropy,
+                    target_entropy_on_attack,
+                    attack_fraction,
                     actor_grad_norm,
                     imp_weights,
                 ) = self.ppo_update(
@@ -582,6 +545,30 @@ class R_MAPPO:
                     "ratio"
                 ] += float(
                     imp_weights.mean().item()
+                )
+
+                train_info[
+                    "action_entropy"
+                ] += float(
+                    action_entropy.item()
+                )
+
+                train_info[
+                    "target_entropy"
+                ] += float(
+                    target_entropy.item()
+                )
+
+                train_info[
+                    "target_entropy_on_attack"
+                ] += float(
+                    target_entropy_on_attack.item()
+                )
+
+                train_info[
+                    "attack_fraction"
+                ] += float(
+                    attack_fraction.item()
                 )
 
                 num_updates += 1
@@ -819,4 +806,3 @@ class R_MAPPO:
             )
 
             yield mini_batch
-            

@@ -66,7 +66,8 @@ class R_MAPPO_Policy:
         obs_dim,
         action_dim,
         device=torch.device("cpu"),
-        lr=5e-4,
+        actor_lr=1e-4,
+        critic_lr=2e-4,
         target_feature_dim=None,
         share_obs_dim=None,
         attack_action_index=None,
@@ -74,31 +75,55 @@ class R_MAPPO_Policy:
         target_hidden_dim=128,
     ):
         self.device = torch.device(device)
-        self.action_dim = action_dim
+        self.action_dim = int(action_dim)
+
         self.attack_action_index = (
-            action_dim - 1 if attack_action_index is None
-            else attack_action_index
+            self.action_dim - 1
+            if attack_action_index is None
+            else int(attack_action_index)
         )
 
-        target_feature_dim = target_feature_dim or obs_dim
+        target_feature_dim = (
+            target_feature_dim
+            if target_feature_dim is not None
+            else obs_dim
+        )
 
-        share_obs_dim = share_obs_dim or obs_dim
-        self.critic = Critic(share_obs_dim, hidden_dim).to(self.device)
+        share_obs_dim = (
+            share_obs_dim
+            if share_obs_dim is not None
+            else obs_dim
+        )
 
-        self.actor = Actor(obs_dim, action_dim, hidden_dim).to(self.device)
-        self.target_scorer = TargetScorer(
-            obs_dim, target_feature_dim, target_hidden_dim
+        self.actor = Actor(
+            obs_dim,
+            self.action_dim,
+            hidden_dim,
         ).to(self.device)
-        share_obs_dim = share_obs_dim or obs_dim
-        self.critic = Critic(share_obs_dim, hidden_dim).to(self.device)
+
+        self.target_scorer = TargetScorer(
+            obs_dim,
+            target_feature_dim,
+            target_hidden_dim,
+        ).to(self.device)
+
+        # Critic nur einmal erzeugen
+        self.critic = Critic(
+            share_obs_dim,
+            hidden_dim,
+        ).to(self.device)
 
         self.actor_optimizer = torch.optim.Adam(
             list(self.actor.parameters())
             + list(self.target_scorer.parameters()),
-            lr=lr,
+            lr=actor_lr,
+            eps=1e-5,
         )
+
         self.critic_optimizer = torch.optim.Adam(
-            self.critic.parameters(), lr=lr
+            self.critic.parameters(),
+            lr=critic_lr,
+            eps=1e-5,
         )
 
     def _tensor(self, value, dtype=torch.float32):
@@ -466,11 +491,15 @@ class R_MAPPO_Policy:
             available_actions=available_actions_batch,
             target_mask=candidate_target_mask_batch,
         )
-            
-        log_probs = action_dist.log_prob(action_type)
-        entropy = action_dist.entropy()
 
-        attack = action_type == self.attack_action_index
+        log_probs = action_dist.log_prob(action_type)
+        action_entropy = action_dist.entropy()
+        target_entropy = torch.zeros_like(action_entropy)
+
+        attack = (
+            action_type
+            == self.attack_action_index
+        )
         if attack.any():
             if candidate_target_features_batch is None:
                 raise ValueError(
@@ -492,11 +521,26 @@ class R_MAPPO_Policy:
                 features[attack],
                 mask[attack] if mask is not None else None,
             )
-            log_probs[attack] += target_dist.log_prob(target_index[attack])
-            entropy[attack] += target_dist.entropy()
+
+            selected_target_log_probs = (
+                target_dist.log_prob(
+                    target_index[attack]
+                )
+            )
+
+            log_probs[attack] += (
+                selected_target_log_probs
+            )
+
+            selected_target_entropy = target_dist.entropy()
+            target_entropy[attack] = selected_target_entropy
+
+        joint_entropy = action_entropy + target_entropy
 
         return (
             values,
             log_probs.unsqueeze(-1),
-            entropy.unsqueeze(-1),
+            joint_entropy.unsqueeze(-1),
+            action_entropy.unsqueeze(-1),
+            target_entropy.unsqueeze(-1),
         )

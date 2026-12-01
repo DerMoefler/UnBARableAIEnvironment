@@ -1760,6 +1760,34 @@ def main(
                 )
             )
 
+            action_entropy = float(
+                train_info.get(
+                    "action_entropy",
+                    0.0,
+                )
+            )
+
+            target_entropy = float(
+                train_info.get(
+                    "target_entropy",
+                    0.0,
+                )
+            )
+
+            target_entropy_on_attack = float(
+                train_info.get(
+                    "target_entropy_on_attack",
+                    0.0,
+                )
+            )
+
+            attack_fraction = float(
+                train_info.get(
+                    "attack_fraction",
+                    0.0,
+                )
+            )
+
             # -----------------------------------------------------------
             # Episode logging
             # -----------------------------------------------------------
@@ -1869,12 +1897,22 @@ def main(
             )
             logger.info(
                 "PPO: value_loss=%.6f "
-                "policy_loss=%.6f entropy=%.6f "
-                "actor_grad=%.3f critic_grad=%.3f "
+                "policy_loss=%.6f "
+                "entropy=%.6f "
+                "action_entropy=%.6f "
+                "target_entropy=%.6f "
+                "target_entropy_attack=%.6f "
+                "attack_fraction=%.4f "
+                "actor_grad=%.3f "
+                "critic_grad=%.3f "
                 "ratio=%.4f",
                 value_loss,
                 policy_loss,
                 entropy,
+                action_entropy,
+                target_entropy,
+                target_entropy_on_attack,
+                attack_fraction,
                 float(
                     train_info.get(
                         "actor_grad_norm",
