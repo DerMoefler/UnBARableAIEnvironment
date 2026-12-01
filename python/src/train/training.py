@@ -917,6 +917,9 @@ def main(
             )
 
             policy = runner.policy
+            configured_learning_rate = (
+                policy.actor_optimizer.param_groups[0]["lr"]
+            )
 
             for environment, adapter in zip(
                 pool.environments,
@@ -1004,6 +1007,19 @@ def main(
                 checkpoint_path,
                 start_episode,
             )
+
+        for optimizer in (
+            policy.actor_optimizer,
+            policy.critic_optimizer,
+        ):
+            for parameter_group in optimizer.param_groups:
+                parameter_group["lr"] = configured_learning_rate
+
+        logger.info(
+            "Learning rate: actor=%g, critic=%g",
+            policy.actor_optimizer.param_groups[0]["lr"],
+            policy.critic_optimizer.param_groups[0]["lr"],
+        )
 
         # ---------------------------------------------------------------
         # Buffers and trainer

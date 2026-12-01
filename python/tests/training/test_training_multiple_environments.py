@@ -38,11 +38,14 @@ def test_training_uses_two_environments_and_two_dummy_engines(
             "number_of_engines": 2,
             "maximum_steps": 1,
             "buffer_size": 1,
-            "continue_training": False,
+            "continue_training": True,
             "mini_batch": 1,
             "episodes": 1,
             "save_every_x_episode": 0,
-            "mappo": {"gamma": 0.99},
+            "mappo": {
+                "gamma": 0.99,
+                "learning_rate": 1e-4,
+            },
         },
     }
     experiment_directory = (
@@ -261,6 +264,8 @@ def test_training_uses_two_environments_and_two_dummy_engines(
     assert [environment.step_calls for environment in environments] == [1, 1]
     assert [adapter.environment_id for adapter in adapters] == [0, 1]
     assert runner.acted_environment_ids == [0, 1]
+    assert runner.policy.actor_optimizer.param_groups[0]["lr"] == 1e-4
+    assert runner.policy.critic_optimizer.param_groups[0]["lr"] == 1e-4
     assert len(trainer_instances) == 1
     assert len(trainer_instances[0].buffers) == 1
     assert trainer_instances[0].buffers[0].step == 2
@@ -275,8 +280,33 @@ def test_training_uses_two_environments_and_two_dummy_engines(
 
 class DummyRunner:
     def __init__(self) -> None:
-        self.policy = object()
+        actor_parameter = torch.nn.Parameter(torch.zeros(1))
+        critic_parameter = torch.nn.Parameter(torch.zeros(1))
+        self.policy = SimpleNamespace(
+            actor_optimizer=torch.optim.SGD(
+                [actor_parameter],
+                lr=1e-4,
+            ),
+            critic_optimizer=torch.optim.SGD(
+                [critic_parameter],
+                lr=1e-4,
+            ),
+        )
         self.acted_environment_ids: list[int] = []
+
+    def load_checkpoint(
+        self,
+        checkpoint_path: Path,
+        *,
+        load_optimizers: bool = False,
+    ) -> int:
+        assert load_optimizers
+        for optimizer in (
+            self.policy.actor_optimizer,
+            self.policy.critic_optimizer,
+        ):
+            optimizer.param_groups[0]["lr"] = 0.5
+        return 0
 
     def set_evaluation_mode(self) -> None:
         pass
