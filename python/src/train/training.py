@@ -947,6 +947,44 @@ def main(
                 start_episode,
             )
 
+        legacy_learning_rate = float(
+            mappo_config.get(
+                "learning_rate",
+                1e-4,
+            )
+        )
+        actor_learning_rate = float(
+            mappo_config.get(
+                "actor_lr",
+                legacy_learning_rate,
+            )
+        )
+        critic_learning_rate = float(
+            mappo_config.get(
+                "critic_lr",
+                legacy_learning_rate,
+            )
+        )
+
+        for optimizer, learning_rate in (
+            (
+                policy.actor_optimizer,
+                actor_learning_rate,
+            ),
+            (
+                policy.critic_optimizer,
+                critic_learning_rate,
+            ),
+        ):
+            for parameter_group in optimizer.param_groups:
+                parameter_group["lr"] = learning_rate
+
+        logger.info(
+            "Learning rate: actor=%g, critic=%g",
+            actor_learning_rate,
+            critic_learning_rate,
+        )
+
         # ---------------------------------------------------------------
         # Buffers and trainer
         # ---------------------------------------------------------------
