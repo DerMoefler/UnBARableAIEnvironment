@@ -38,7 +38,7 @@ class TrainerArgs:
         self.num_mini_batch = 4
         self.data_chunk_length = 4
         self.value_loss_coef = 1.0
-        self.entropy_coef = 0.05
+        self.entropy_coef = 0.01
         self.max_grad_norm = 0.5
         self.huber_delta = 10.0
 
