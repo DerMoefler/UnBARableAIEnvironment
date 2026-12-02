@@ -77,6 +77,7 @@ class RMAPPOObservationAdapter:
         action_dim: int,
         training_team_id: int,
         max_enemy_slots: int,
+        max_ally_slots: int | None = None,
         position_scale: float,
         unit_def_ids: Sequence[int] = (),
         health_scale: float = 1000.0,
@@ -121,6 +122,21 @@ class RMAPPOObservationAdapter:
         self.max_enemy_slots = int(
             max_enemy_slots
         )
+        if max_ally_slots is None:
+            max_ally_slots = self.num_agents - 1
+        if (
+            not isinstance(max_ally_slots, int)
+            or isinstance(max_ally_slots, bool)
+            or max_ally_slots < self.num_agents - 1
+        ):
+            raise ValueError(
+                "max_ally_slots must be an integer at least "
+                f"num_agents - 1 ({self.num_agents - 1}), "
+                f"got {max_ally_slots!r}."
+            )
+        self.max_ally_slots = int(
+            max_ally_slots
+        )
         self.position_scale = float(
             position_scale
         )
@@ -152,6 +168,7 @@ class RMAPPOObservationAdapter:
         team_id: int,
         num_agents: int,
         max_enemy_slots: int,
+        max_ally_slots: int | None = None,
     ) -> RMAPPOObservationAdapter:
         """
         Create an adapter for one controlled BAR team from the central
@@ -214,6 +231,7 @@ class RMAPPOObservationAdapter:
             max_enemy_slots=int(
                 max_enemy_slots
             ),
+            max_ally_slots=max_ally_slots,
             position_scale=float(
                 observation_config[
                     "position_scale"
@@ -272,6 +290,8 @@ class RMAPPOObservationAdapter:
         return (
             self.self_feature_dim
             + self.max_enemy_slots
+            * self.target_feature_dim
+            + self.max_ally_slots
             * self.target_feature_dim
         )
 
@@ -459,6 +479,36 @@ class RMAPPOObservationAdapter:
                     row,
                     enemy_slot,
                 ] = True
+
+            ally_start = (
+                self.self_feature_dim
+                + self.max_enemy_slots
+                * self.target_feature_dim
+            )
+            ally_slot = 0
+            for ally_id in self.agent_unit_ids:
+                if ally_id == unit_id:
+                    continue
+                if ally_slot >= self.max_ally_slots:
+                    break
+
+                ally = controlled_by_id.get(
+                    ally_id
+                )
+                if ally is not None:
+                    start = (
+                        ally_start
+                        + ally_slot
+                        * self.target_feature_dim
+                    )
+                    obs[
+                        row,
+                        start:start + self.target_feature_dim,
+                    ] = self._encode_target(
+                        ally,
+                        controlled_unit,
+                    )
+                ally_slot += 1
 
         active_mask = (
             own_unit_ids >= 0

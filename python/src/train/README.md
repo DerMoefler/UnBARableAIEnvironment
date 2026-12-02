@@ -65,8 +65,13 @@ buffer.reset()
 ```
 
 The critic uses a shared observation (`share_obs`), while the actor uses one
-local observation per agent (`obs`). This is the centralized-value,
-decentralized-policy pattern used by MAPPO.
+local observation per agent (`obs`). Each actor observation includes the
+controlled unit's own features, nearest enemy features, and a fixed set of
+relative teammate features. Teammate slots follow the stable controlled-unit
+slot order, omit the acting unit, and are zero-filled when a teammate is dead
+or absent. The actor and target scorer therefore have teammate context, while
+the critic continues to use the centralized shared observation. This is the
+centralized-value, decentralized-policy pattern used by MAPPO.
 
 ## Environment contract
 
@@ -169,6 +174,13 @@ The feature widths depend on `adapter.unit_def_ids` in the training config.
 The adapter appends one one-hot feature for each configured `unit_def_id`,
 plus one final feature for unrecognized IDs. Thus, with `K` IDs, the own-unit
 width is `8 + K + 1` and each ally/enemy slot is `9 + K + 1`.
+
+The actor observation concatenates the own-unit features, the nearest enemy
+slots, and fixed teammate slots. Teammate slots are ordered by the stable
+controlled-unit slot assignment, omit the acting unit, encode relative
+positions, and are zero-filled when a teammate is dead or absent. In the
+`2v2TeamContext` experiment, this observation schema requires a fresh
+checkpoint; it cannot resume a policy trained without teammate features.
 
 If `unit_def_ids` is empty, the start script passes the configured unit names
 for both teams to the engine AI. The AI resolves those names to definition IDs
@@ -362,4 +374,10 @@ To run the trainig use this terminal command from the python folder:
 
 ```console
 uv run src/train/training.py
+```
+
+To start the fresh 2v2 team-context experiment from the `python` directory:
+
+```console
+uv run src/train/training.py 2v2TeamContext
 ```

@@ -769,6 +769,9 @@ def main(
             number_of_agents,
             number_of_enemies,
         )
+        shared_max_ally_slots = (
+            shared_max_enemy_slots - 1
+        )
 
         adapters: dict[
             int,
@@ -787,6 +790,7 @@ def main(
                     team_id=team_id,
                     num_agents=num_agents,
                     max_enemy_slots=shared_max_enemy_slots,
+                    max_ally_slots=shared_max_ally_slots,
                 )
             )
 
@@ -864,11 +868,13 @@ def main(
                 "Created observation adapter: "
                 "team_id=%d obs_dim=%d "
                 "target_feature_dim=%d "
-                "max_enemy_slots=%d",
+                "max_enemy_slots=%d "
+                "max_ally_slots=%d",
                 team_id,
                 adapter.obs_dim,
                 adapter.target_feature_dim,
                 adapter.max_enemy_slots,
+                adapter.max_ally_slots,
             )
 
         logger.info(

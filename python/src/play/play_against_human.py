@@ -479,6 +479,7 @@ def main(run_name: str) -> None:
             team_id=controlled_team_id,
             num_agents=number_of_agents,
             max_enemy_slots=max_enemy_slots,
+            max_ally_slots=max_enemy_slots - 1,
         )
     )
 
