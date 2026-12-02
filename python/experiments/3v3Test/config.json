@@ -18,10 +18,10 @@
     },
     
     "training": {
-        "continue_training"     : false,
+        "continue_training"     : true,
         "buffer_size"           : 6000,
         "mini_batch"            : 4,
-        "episodes"              : 100,
+        "episodes"              : 2000,
         "number_of_environments": 1,
         "number_of_engines"     : 1,
         "save_every_x_episode"  : 1,
