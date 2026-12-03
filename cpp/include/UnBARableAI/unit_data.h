@@ -12,6 +12,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 
 namespace UnBARableAINS {
 
@@ -41,6 +42,7 @@ struct UnitData {
     float build_progress;
     float capture_progress;
     float paralyze_damage;
+    uint32_t command_target_unit_id{std::numeric_limits<uint32_t>::max()};
 };
 
 };  // namespace unit

@@ -6,6 +6,7 @@ import pytest
 import torch
 
 from src.train.mappo.obs_r_mappo import RMAPPOObservationAdapter
+from src.train.mappo.obs_r_mappo import NO_COMMAND_TARGET_UNIT_ID
 from src.train.mappo.policy_runner import MAPPOPolicyRunner
 
 
@@ -14,6 +15,7 @@ def _unit(
     team_id: int,
     pos_x: float,
     unit_def_id: int = 101,
+    command_target_unit_id: int = NO_COMMAND_TARGET_UNIT_ID,
 ) -> SimpleNamespace:
     return SimpleNamespace(
         unit_id=unit_id,
@@ -28,17 +30,44 @@ def _unit(
         los_radius=350.0,
         is_dead=False,
         being_built=False,
+        command_target_unit_id=command_target_unit_id,
     )
 
 
 def _observation(
     *,
     include_middle_ally: bool = True,
+    command_targets: dict[int, int] | None = None,
 ) -> dict[str, np.ndarray]:
+    command_targets = command_targets or {}
     units = [
-        _unit(5, 0, 100.0),
-        _unit(7, 0, 200.0),
-        _unit(9, 0, 300.0),
+        _unit(
+            5,
+            0,
+            100.0,
+            command_target_unit_id=command_targets.get(
+                5,
+                NO_COMMAND_TARGET_UNIT_ID,
+            ),
+        ),
+        _unit(
+            7,
+            0,
+            200.0,
+            command_target_unit_id=command_targets.get(
+                7,
+                NO_COMMAND_TARGET_UNIT_ID,
+            ),
+        ),
+        _unit(
+            9,
+            0,
+            300.0,
+            command_target_unit_id=command_targets.get(
+                9,
+                NO_COMMAND_TARGET_UNIT_ID,
+            ),
+        ),
         _unit(20, 1, 600.0, unit_def_id=202),
     ]
     if not include_middle_ally:
@@ -78,7 +107,8 @@ def _ally_features(
         + adapter.max_enemy_slots
         * adapter.target_feature_dim
     )
-    return prepared.obs[:, start:].reshape(
+    end = start + adapter.max_ally_slots * adapter.target_feature_dim
+    return prepared.obs[:, start:end].reshape(
         adapter.num_agents,
         adapter.max_ally_slots,
         adapter.target_feature_dim,
@@ -98,6 +128,8 @@ def test_actor_observation_contains_stable_relative_ally_slots() -> None:
         adapter.self_feature_dim
         + adapter.max_enemy_slots * adapter.target_feature_dim
         + adapter.max_ally_slots * adapter.target_feature_dim
+        + (adapter.max_ally_slots + 1)
+        * adapter.command_target_feature_dim
     )
     np.testing.assert_allclose(
         allies[0, :, 3],
@@ -133,6 +165,63 @@ def test_missing_ally_keeps_its_stable_zero_filled_slot() -> None:
     np.testing.assert_array_equal(
         allies[2, 1],
         np.zeros(adapter.target_feature_dim, dtype=np.float32),
+    )
+
+
+def test_command_target_is_encoded_for_self_allies_and_central_critic() -> None:
+    adapter = _adapter()
+    observation = _observation(command_targets={5: 20, 7: 20})
+    adapter.reset_episode(observation)
+
+    prepared = adapter.prepare(observation)
+
+    intent_dim = adapter.command_target_feature_dim
+    intent_start = (
+        adapter.self_feature_dim
+        + adapter.max_enemy_slots * adapter.target_feature_dim
+        + adapter.max_ally_slots * adapter.target_feature_dim
+    )
+    own_intent = prepared.obs[0, intent_start:intent_start + intent_dim]
+    ally_intents = prepared.obs[
+        0,
+        intent_start + intent_dim:intent_start + 3 * intent_dim,
+    ].reshape(2, intent_dim)
+
+    np.testing.assert_array_equal(own_intent, [1.0, 1.0, 0.0, 0.0])
+    np.testing.assert_array_equal(
+        ally_intents,
+        [[1.0, 1.0, 0.0, 0.0], np.zeros(intent_dim)],
+    )
+
+    central_intents = prepared.share_obs[-3 * intent_dim:].reshape(
+        3,
+        intent_dim,
+    )
+    np.testing.assert_array_equal(
+        central_intents,
+        [
+            [1.0, 1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0, 0.0],
+            np.zeros(intent_dim),
+        ],
+    )
+
+
+def test_command_target_outside_visible_slots_is_not_mapped_to_an_enemy() -> None:
+    adapter = _adapter()
+    observation = _observation(command_targets={5: 999})
+    adapter.reset_episode(observation)
+
+    prepared = adapter.prepare(observation)
+    intent_start = (
+        adapter.self_feature_dim
+        + adapter.max_enemy_slots * adapter.target_feature_dim
+        + adapter.max_ally_slots * adapter.target_feature_dim
+    )
+
+    np.testing.assert_array_equal(
+        prepared.obs[0, intent_start:intent_start + adapter.command_target_feature_dim],
+        [1.0, 0.0, 0.0, 0.0],
     )
 
 

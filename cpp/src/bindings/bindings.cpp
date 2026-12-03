@@ -88,7 +88,8 @@ PYBIND11_MODULE(bar_ai, m) {
 
         .def_readwrite("build_progress", &UnitData::build_progress)
         .def_readwrite("capture_progress", &UnitData::capture_progress)
-        .def_readwrite("paralyze_damage", &UnitData::paralyze_damage);
+        .def_readwrite("paralyze_damage", &UnitData::paralyze_damage)
+        .def_readwrite("command_target_unit_id", &UnitData::command_target_unit_id);
 
     // -------------------------
     // Action

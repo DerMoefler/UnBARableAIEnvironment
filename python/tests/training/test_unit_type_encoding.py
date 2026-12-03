@@ -6,6 +6,7 @@ import pytest
 import torch
 
 from src.train.mappo.obs_r_mappo import RMAPPOObservationAdapter
+from src.train.mappo.obs_r_mappo import NO_COMMAND_TARGET_UNIT_ID
 from src.train.mappo.policy_runner import MAPPOPolicyRunner
 
 
@@ -35,6 +36,7 @@ def _unit(unit_def_id: int) -> SimpleNamespace:
         los_radius=350.0,
         is_dead=False,
         being_built=False,
+        command_target_unit_id=NO_COMMAND_TARGET_UNIT_ID,
     )
 
 

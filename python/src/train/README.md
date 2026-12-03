@@ -199,6 +199,14 @@ for allies and target candidates. Every unit slot then has the same one-hot
 type encoding: one column per ID in the configured order, with unknown as the
 last column. Unit types not in this vocabulary share the unknown column.
 
+Actor observations also include a command-target flag and one-hot target slot
+for the current direct `ATTACK` order of the controlled unit and each ally.
+This only reflects explicit attack commands; automatically selected weapon
+targets are not exposed by the Skirmish AI callback and are not inferred.
+`build_progress` remains available in `UnitData` transport, but is not a neural
+input. The current schema adds target-intent slots, so start a fresh training
+run rather than resuming a checkpoint trained with the previous dimensions.
+
 Health is scaled by `adapter.health_scale`; health fraction is clipped to
 `[0, 1]`; position and sight values are divided by `adapter.position_scale`.
 Ally slots use matching `ally_team_id`; enemy slots use a different

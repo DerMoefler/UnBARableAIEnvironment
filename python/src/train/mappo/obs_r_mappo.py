@@ -9,6 +9,8 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
+NO_COMMAND_TARGET_UNIT_ID = (1 << 32) - 1
+
 
 @dataclass(frozen=True)
 class PreparedStep:
@@ -293,7 +295,13 @@ class RMAPPOObservationAdapter:
             * self.target_feature_dim
             + self.max_ally_slots
             * self.target_feature_dim
+            + (self.max_ally_slots + 1)
+            * self.command_target_feature_dim
         )
+
+    @property
+    def command_target_feature_dim(self) -> int:
+        return self.max_enemy_slots + 1
 
     def reset_episode(
         self,
@@ -510,6 +518,33 @@ class RMAPPOObservationAdapter:
                     )
                 ally_slot += 1
 
+            target_intent_start = (
+                self.self_feature_dim
+                + self.max_enemy_slots * self.target_feature_dim
+                + self.max_ally_slots * self.target_feature_dim
+            )
+            intent_dim = self.command_target_feature_dim
+            obs[
+                row,
+                target_intent_start:target_intent_start + intent_dim,
+            ] = self._encode_command_target(controlled_unit, enemies)
+
+            ally_intent_start = target_intent_start + intent_dim
+            ally_slot = 0
+            for ally_id in self.agent_unit_ids:
+                if ally_id == unit_id:
+                    continue
+                if ally_slot >= self.max_ally_slots:
+                    break
+
+                ally = controlled_by_id.get(ally_id)
+                if ally is not None:
+                    start = ally_intent_start + ally_slot * intent_dim
+                    obs[row, start:start + intent_dim] = (
+                        self._encode_command_target(ally, enemies)
+                    )
+                ally_slot += 1
+
         active_mask = (
             own_unit_ids >= 0
         ).astype(
@@ -624,6 +659,23 @@ class RMAPPOObservationAdapter:
             share[start:start + self.target_feature_dim] = (
                 self._encode_enemy_absolute(enemy)
             )
+
+        intent_offset = enemy_offset + self.max_enemy_slots * self.target_feature_dim
+        enemy_ids_by_slot: list[int | None] = [None] * self.max_enemy_slots
+        for enemy_id, slot in self._enemy_slots.items():
+            if slot < self.max_enemy_slots:
+                enemy_ids_by_slot[slot] = enemy_id
+        intent_dim = self.command_target_feature_dim
+        for slot, unit_id in enumerate(self.agent_unit_ids):
+            unit = controlled_by_id.get(unit_id)
+            if unit is None:
+                continue
+            start = intent_offset + slot * intent_dim
+            target_id = int(self._field(unit, "command_target_unit_id"))
+            share[start:start + intent_dim] = self._encode_command_target_id(
+                target_id,
+                enemy_ids_by_slot,
+            )
         return share
 
     def _encode_available_actions(
@@ -735,6 +787,35 @@ class RMAPPOObservationAdapter:
             dtype=np.float32,
         )
         return np.concatenate([base, self._unit_type_one_hot(enemy)])
+
+    def _encode_command_target(
+        self,
+        unit: Any,
+        enemies: Sequence[Any],
+    ) -> np.ndarray:
+        target_id = int(self._field(unit, "command_target_unit_id"))
+        enemy_ids = [
+            int(self._field(enemy, "unit_id"))
+            for enemy in enemies
+        ]
+        return self._encode_command_target_id(target_id, enemy_ids)
+
+    def _encode_command_target_id(
+        self,
+        target_id: int,
+        enemy_ids: Sequence[int | None],
+    ) -> np.ndarray:
+        result = np.zeros(self.command_target_feature_dim, dtype=np.float32)
+        if target_id == NO_COMMAND_TARGET_UNIT_ID:
+            return result
+
+        result[0] = 1.0
+        for enemy_slot, enemy_id in enumerate(enemy_ids):
+            if enemy_id == target_id:
+                result[enemy_slot + 1] = 1.0
+                break
+
+        return result
 
     def _controlled_units(
         self,
@@ -1028,4 +1109,5 @@ class RMAPPOObservationAdapter:
         # [Ally-Slots: self_features + alive] + [Gegner-Slots: absolute Features]
         ally_part = self.max_enemy_slots * (self.self_feature_dim + 1)
         enemy_part = self.max_enemy_slots * self.target_feature_dim
-        return ally_part + enemy_part
+        target_intent_part = self.num_agents * self.command_target_feature_dim
+        return ally_part + enemy_part + target_intent_part

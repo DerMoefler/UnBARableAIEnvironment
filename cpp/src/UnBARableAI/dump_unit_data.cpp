@@ -1,5 +1,7 @@
 #include "UnBARableAI/debug/dump_unit_data.hpp"
 
+#include <limits>
+
 #include "utility/debug/print_helpers.hpp"
 
 namespace UnBARableAINS {
@@ -36,6 +38,13 @@ void dumpUnitData(std::ostream& out, const unit::UnitData& unitData, std::size_t
     out << "Capture Progress: " << unitData.capture_progress << '\n';
     makeIndentation(out, indentationLevel);
     out << "Paralyze Damage: " << unitData.paralyze_damage;
+    makeIndentation(out, indentationLevel);
+    out << "Command Target Unit ID: ";
+    if (unitData.command_target_unit_id == std::numeric_limits<uint32_t>::max()) {
+        out << "None";
+    } else {
+        out << unitData.command_target_unit_id;
+    }
     out << std::endl;
 }
 

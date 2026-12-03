@@ -90,6 +90,7 @@ def create_unit(
     unit.build_progress = 1.0
     unit.capture_progress = 0.0
     unit.paralyze_damage = 0.0
+    unit.command_target_unit_id = 900
 
     return unit
 
@@ -378,6 +379,7 @@ def test_friendly_agent_fields(friendly_agent):
         "build_progress": 1.0,
         "capture_progress": 0.0,
         "paralyze_damage": 0.0,
+        "command_target_unit_id": 900,
     }
 
     assert_fields(

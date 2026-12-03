@@ -63,11 +63,11 @@ TEST(BarSharedMemoryTest, InitialObservation) {
 
     std::vector<unit::UnitData> units{
         unit::UnitData{1, 2, 3, 4, 100.0f, 120.0f, 0.0f, 0.0f, 0.0f, 75.0f, 5.0f, false, false,
-                       100.0f, 0.0f, 0.0f},
+                       100.0f, 0.0f, 0.0f, 42},
         unit::UnitData{2, 2, 3, 4, 80.0f, 120.0f, 17.0f, 18.0f, 19.0f, 75.0f, 200.0f, false, false,
                        100.0f, 0.0f, 0.0f},
         unit::UnitData{3, 2, 3, 4, 50.0f, 120.0f, 0.0f, 0.0f, 0.0f, 75.0f, 5.0f, true, false,
-                       100.0f, 56.0f, 0.0f},
+                       100.0f, 56.0f, 0.0f, 17},
     };
 
     std::vector<Action> actions{Action{0, 1, 2, ActionId::MoveLeft, 3},

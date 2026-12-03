@@ -82,10 +82,15 @@ struct SerializeInformation<unit::UnitData> {
         using Type = float;
     };
 
+    struct F_CommandTargetUnitId : public detail::Field_t {
+        using Type = uint32_t;
+    };
+
     using Fields =
         detail::Fields<F_UnitId, F_UnitDefId, F_TeamId, F_AllyTeamId, F_Health, F_MaxHealth, F_PosX,
                        F_PosY, F_PosZ, F_LosRadius, F_AirLosRadius, F_IsDead, F_BeingBuilt,
-                       F_BuildProgress, F_CaptureProgress, F_ParalyzeDamage>;
+                       F_BuildProgress, F_CaptureProgress, F_ParalyzeDamage,
+                       F_CommandTargetUnitId>;
 
     inline static constexpr uint32_t get(std::type_identity<F_UnitId>,
                                          const Type& unitData) noexcept {
@@ -162,16 +167,21 @@ struct SerializeInformation<unit::UnitData> {
         return unitData.paralyze_damage;
     }
 
+    inline static constexpr uint32_t get(std::type_identity<F_CommandTargetUnitId>,
+                                         const Type& unitData) noexcept {
+        return unitData.command_target_unit_id;
+    }
+
     inline static constexpr Type constructFromFields(
         uint32_t unit_id, uint32_t unit_def_id, uint32_t team_id, uint32_t ally_team_id,
         float health, float max_health, float pos_x, float pos_y, float pos_z, float los_radius,
         float air_los_radius, bool is_dead, bool being_built, float build_progress,
-        float capture_progress, float paralyze_damage) {
+        float capture_progress, float paralyze_damage, uint32_t command_target_unit_id) {
         return unit::UnitData{
             unit_id,        unit_def_id, team_id,     ally_team_id,   health,
             max_health,     pos_x,       pos_y,       pos_z,          los_radius,
             air_los_radius, is_dead,     being_built, build_progress, capture_progress,
-            paralyze_damage};
+            paralyze_damage, command_target_unit_id};
     }
 };
 

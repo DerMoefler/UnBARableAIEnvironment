@@ -77,6 +77,7 @@ def _bar_observation_dict(
                 los_radius=350.0,
                 is_dead=False,
                 being_built=False,
+                command_target_unit_id=(1 << 32) - 1,
             )
         )
         for (

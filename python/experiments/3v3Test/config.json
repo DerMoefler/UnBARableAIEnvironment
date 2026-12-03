@@ -1,6 +1,6 @@
 {
     "device"                : "auto",
-    "model_name"            : "r_mappo_latest.pt",
+    "model_name"            : "r_mappo_latest_episode_0668.pt",
 
     "action_dimension"      : 5,
     "self_play"             : false,
