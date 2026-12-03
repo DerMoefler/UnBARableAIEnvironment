@@ -498,6 +498,15 @@ class BAR_Environment:
             if terminated
             else self.truncated
         )
+        if not terminated and not truncated:
+            if self.episode_step >= self.max_episode_steps:
+                truncated = True
+                self.truncated = True
+                outcome = None
+                self.logger.info(
+                    "episode_outcome=%s reason=maximum_steps",
+                    None,
+                )
 
 
         reward_calculator = (
@@ -556,12 +565,20 @@ class BAR_Environment:
             ),
         }
 
-        if terminated or truncated:
+        if terminated or (
+            truncated
+            and snapshot.status
+            in TERMINATED_STATUSES
+            | TRUNCATED_STATUSES
+        ):
             terminal_snapshots = self._collect_terminal_updates(
                 first_team_id=self.current_team_id,
                 timeout=30.0,
             )
-            # Release the engine session on last step.
+            self._release_session()
+        elif truncated:
+            # The configured step limit is a local truncation. The engine
+            # is still RUNNING, so it has no terminal update to collect.
             self._release_session()
         if truncated:
             self.logger.warning("Episode truncated")

@@ -5,7 +5,9 @@ import json
 from numbers import Real
 from pathlib import Path
 from pprint import pprint
+from types import SimpleNamespace
 from typing import List, Optional
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -16,6 +18,47 @@ from src.environment.engine_pool import EngineSessionPool
 
 EPISODES = 5
 MAX_STEPS_PER_EPISODE = 10_000
+
+
+def test_step_truncates_when_maximum_steps_is_reached() -> None:
+    env = BAR_Environment.__new__(BAR_Environment)
+    env.session = MagicMock()
+    env.current_team_id = 0
+    env.current_team_index = 0
+    env.episode_step = 999
+    env.max_episode_steps = 1000
+    env.terminated = False
+    env.truncated = False
+    env.reward_initialized_teams = {0}
+    env.reward_calculators = {
+        0: MagicMock(
+            calculate=MagicMock(return_value=0.25),
+        )
+    }
+    env.logger = MagicMock()
+    env._update_actions = MagicMock()
+    env._next_team_id = MagicMock(return_value=0)
+    env._read_engine_snapshot = MagicMock(
+        return_value=SimpleNamespace(
+            units=[],
+            status=bar_ai.EngineStatus.RUNNING,
+        )
+    )
+    env._evaluate_engine_status = MagicMock(return_value=None)
+    env._create_observation_dictionary = MagicMock(
+        return_value={"observation": "test"}
+    )
+    env._release_session = MagicMock()
+
+    _, reward, terminated, truncated, info = env.step([])
+
+    assert env.episode_step == 1000
+    assert reward == 0.25
+    assert terminated is False
+    assert truncated is True
+    assert info["truncated"] is True
+    assert info["episode_step"] == 1000
+    env._release_session.assert_called_once_with()
 
 
 def create_actions(
