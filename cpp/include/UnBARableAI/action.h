@@ -5,11 +5,12 @@
 namespace UnBARableAINS {
 
 enum class ActionId : uint32_t {
-    MoveRight = 1,
-    MoveLeft = 2,
-    MoveUp = 3,
-    MoveDown = 4,
-    Attack = 5
+    NoOp = 1,
+    MoveRight = 2,
+    MoveLeft = 3,
+    MoveUp = 4,
+    MoveDown = 5,
+    Attack = 6
 };
 
 struct Action {
