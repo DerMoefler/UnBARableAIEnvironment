@@ -161,6 +161,36 @@ def _make_rnn_state_arrays(
         ),
     )
 
+def _create_episode_buffers(
+    adapters: dict[int, RMAPPOObservationAdapter],
+    *,
+    buffer_size: int,
+    device: torch.device,
+) -> dict[int, RolloutBuffer]:
+    """
+    Create one independent rollout buffer per trainable team for
+    a single episode.
+
+    A new set of buffers is required for every episode so that
+    rewards, returns, masks and GAE never cross episode boundaries.
+    """
+    buffers: dict[int, RolloutBuffer] = {}
+
+    for team_id, adapter in adapters.items():
+        buffers[team_id] = RolloutBuffer(
+            num_agents=adapter.num_agents,
+            obs_shape=(adapter.obs_dim,),
+            action_shape=(2,),
+            buffer_size=buffer_size,
+            device=device,
+            action_dim=adapter.action_dim,
+            share_obs_shape=(
+                adapter.share_obs_dim,
+            ),
+        )
+
+    return buffers
+
 
 def _episode_metrics(
     info: dict[str, Any],
@@ -900,6 +930,25 @@ def main(
             training_config["buffer_size"]
         )
 
+        episodes_per_update = int(
+            training_config.get(
+                "episodes_per_update",
+                1,
+            )
+        )
+
+        if episodes_per_update <= 0:
+            raise ValueError(
+                "episodes_per_update must be greater than 0: "
+                f"episodes_per_update={episodes_per_update}."
+            )
+
+        logger.info(
+            "PPO rollout configuration: "
+            "episodes_per_update=%d",
+            episodes_per_update,
+        )
+
         if maximum_steps <= 0:
             raise ValueError(
                 "maximum_steps must be greater "
@@ -995,32 +1044,28 @@ def main(
         # Buffers and trainer
         # ---------------------------------------------------------------
 
-        buffers: dict[
-            int,
-            RolloutBuffer,
-        ] = {}
+        pending_update_buffers: list[
+            RolloutBuffer
+        ] = []
 
-        for team_id, adapter in adapters.items():
-            buffers[team_id] = RolloutBuffer(
-                num_agents=adapter.num_agents,
-                obs_shape=(adapter.obs_dim,),
-                action_shape=(2,),
-                buffer_size=buffer_size,
-                device=device,
-                action_dim=adapter.action_dim,
-                share_obs_shape=(adapter.share_obs_dim,),
-            )
+        episodes_in_current_update = 0
 
-            logger.info(
-                "Created RolloutBuffer: "
-                "team_id=%d capacity=%d",
-                team_id,
-                buffer_size,
-            )
+        logger.info(
+            "Configured episode rollout buffers: "
+            "capacity=%d episodes_per_update=%d",
+            buffer_size,
+            episodes_per_update,
+        )
 
         trainer_args = TrainerArgs()
         trainer_args.num_mini_batch = int(
             training_config["mini_batch"]
+        )
+        trainer_args.ppo_epoch = int(
+            training_config.get(
+                "ppo_epoch",
+                5,
+            )
         )
 
         trainer = R_MAPPO(
@@ -1046,6 +1091,12 @@ def main(
             final_episode,
         ):
             episode_number = episode + 1
+
+            buffers = _create_episode_buffers(
+                adapters,
+                buffer_size=buffer_size,
+                device=device,
+            )
 
             logger.info(
                 "Starting episode %d of %d",
@@ -1756,81 +1807,120 @@ def main(
                     gamma=float(
                         mappo_config["gamma"]
                     ),
+                    gae_lambda=float(
+                        mappo_config.get(
+                            "gae_lambda",
+                            0.95,
+                        )
+                    ),
                 )
 
             # -----------------------------------------------------------
-            # PPO update
+            # Store completed episode buffers for the next PPO update
             # -----------------------------------------------------------
+            episode_training_buffers = [
+                buffers[team_id]
+                for team_id in non_empty_team_ids
+            ]
 
-            trainer.prep_training()
-            runner.set_training_mode()
-
-            train_info = trainer.train_multiple(
-                buffers=[
-                    buffers[team_id]
-                    for team_id in non_empty_team_ids
-                ],
-                update_actor=True,
+            pending_update_buffers.extend(
+                episode_training_buffers
             )
 
-            if device.type == "cuda":
-                torch.cuda.synchronize(
-                    device
+            episodes_in_current_update += 1
+
+            is_last_episode = (
+                episode_number == final_episode
+            )
+
+            update_due = (
+                episodes_in_current_update
+                >= episodes_per_update
+                or is_last_episode
+            )
+
+            train_info: dict[str, float] | None = None
+
+            if update_due:
+                trainer.prep_training()
+                runner.set_training_mode()
+
+                train_info = trainer.train_multiple(
+                    buffers=pending_update_buffers,
+                    update_actor=True,
                 )
 
-            for buffer in buffers.values():
-                buffer.reset()
+                if device.type == "cuda":
+                    torch.cuda.synchronize(
+                        device
+                    )
+
+                logger.info(
+                    "Completed PPO update: "
+                    "episodes=%d buffers=%d "
+                    "ending_episode=%d",
+                    episodes_in_current_update,
+                    len(pending_update_buffers),
+                    episode_number,
+                )
+
+                # Do not call reset() on the accumulated buffers.
+                # They are no longer needed and can simply be released.
+                pending_update_buffers.clear()
+                episodes_in_current_update = 0
+            else:
+                logger.info(
+                    "Collected episode for PPO update: "
+                    "%d/%d",
+                    episodes_in_current_update,
+                    episodes_per_update,
+                )
 
             # Ein gemeinsamer Logging-Wert als Mittelwert
             # über alle trainierten Teams.
-            value_loss = float(
-                train_info.get(
-                    "value_loss",
-                    0.0,
+            if train_info is not None:
+                value_loss = float(
+                    train_info.get(
+                        "value_loss",
+                        0.0,
+                    )
                 )
-            )
-
-            policy_loss = float(
-                train_info.get(
-                    "policy_loss",
-                    0.0,
+                policy_loss = float(
+                    train_info.get(
+                        "policy_loss",
+                        0.0,
+                    )
                 )
-            )
-
-            entropy = float(
-                train_info.get(
-                    "dist_entropy",
-                    0.0,
+                entropy = float(
+                    train_info.get(
+                        "dist_entropy",
+                        0.0,
+                    )
                 )
-            )
-
-            action_entropy = float(
-                train_info.get(
-                    "action_entropy",
-                    0.0,
+                action_entropy = float(
+                    train_info.get(
+                        "action_entropy",
+                        0.0,
+                    )
                 )
-            )
-
-            target_entropy = float(
-                train_info.get(
-                    "target_entropy",
-                    0.0,
+                target_entropy = float(
+                    train_info.get(
+                        "target_entropy",
+                        0.0,
+                    )
                 )
-            )
-
-            target_entropy_on_attack = float(
-                train_info.get(
-                    "target_entropy_on_attack",
-                    0.0,
+                target_entropy_on_attack = float(
+                    train_info.get(
+                        "target_entropy_on_attack",
+                        0.0,
+                    )
                 )
-            )
-
-            attack_fraction = float(
-                train_info.get(
-                    "attack_fraction",
-                    0.0,
+                attack_fraction = float(
+                    train_info.get(
+                        "attack_fraction",
+                        0.0,
+                    )
                 )
-            )
 
             # -----------------------------------------------------------
             # Episode logging
@@ -1939,43 +2029,44 @@ def main(
                 "Final Step Info: %s",
                 final_step_info,
             )
-            logger.info(
-                "PPO: value_loss=%.6f "
-                "policy_loss=%.6f "
-                "entropy=%.6f "
-                "action_entropy=%.6f "
-                "target_entropy=%.6f "
-                "target_entropy_attack=%.6f "
-                "attack_fraction=%.4f "
-                "actor_grad=%.3f "
-                "critic_grad=%.3f "
-                "ratio=%.4f",
-                value_loss,
-                policy_loss,
-                entropy,
-                action_entropy,
-                target_entropy,
-                target_entropy_on_attack,
-                attack_fraction,
-                float(
-                    train_info.get(
-                        "actor_grad_norm",
-                        0.0,
-                    )
-                ),
-                float(
-                    train_info.get(
-                        "critic_grad_norm",
-                        0.0,
-                    )
-                ),
-                float(
-                    train_info.get(
-                        "ratio",
-                        0.0,
-                    )
-                ),
-            )
+            if train_info is not None:
+                logger.info(
+                    "PPO: value_loss=%.6f "
+                    "policy_loss=%.6f "
+                    "entropy=%.6f "
+                    "action_entropy=%.6f "
+                    "target_entropy=%.6f "
+                    "target_entropy_attack=%.6f "
+                    "attack_fraction=%.4f "
+                    "actor_grad=%.3f "
+                    "critic_grad=%.3f "
+                    "ratio=%.4f",
+                    value_loss,
+                    policy_loss,
+                    entropy,
+                    action_entropy,
+                    target_entropy,
+                    target_entropy_on_attack,
+                    attack_fraction,
+                    float(
+                        train_info.get(
+                            "actor_grad_norm",
+                            0.0,
+                        )
+                    ),
+                    float(
+                        train_info.get(
+                            "critic_grad_norm",
+                            0.0,
+                        )
+                    ),
+                    float(
+                        train_info.get(
+                            "ratio",
+                            0.0,
+                        )
+                    ),
+                )
 
             # -----------------------------------------------------------
             # Periodic checkpoint
