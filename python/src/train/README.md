@@ -381,3 +381,12 @@ To start the fresh 2v2 team-context experiment from the `python` directory:
 ```console
 uv run src/train/training.py 2v2TeamContext
 ```
+
+To resume the team-context policy from episode 200 with a lower actor learning
+rate, while keeping the critic learning rate and PPO defaults unchanged:
+
+```console
+uv run src/train/training.py 2v2TeamContextActorLR3e5
+```
+
+This separate experiment starts at episode 201 and trains through episode 500.
