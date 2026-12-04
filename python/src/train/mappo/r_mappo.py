@@ -396,7 +396,19 @@ class R_MAPPO:
 
         if update_actor and has_active_agents:
             self.policy.actor_optimizer.step()
-
+        if (
+            values.shape != value_preds_batch.shape
+            or values.shape != return_batch.shape
+            or values.shape != value_active_masks_batch.shape
+        ):
+            raise ValueError(
+                "Critic-loss shape mismatch: "
+                f"values={tuple(values.shape)}, "
+                f"value_preds={tuple(value_preds_batch.shape)}, "
+                f"returns={tuple(return_batch.shape)}, "
+                f"value_masks={tuple(value_active_masks_batch.shape)}"
+            )
+        
         value_loss = self.cal_value_loss(
             values, value_preds_batch, return_batch, value_active_masks_batch
         )
