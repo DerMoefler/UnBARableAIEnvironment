@@ -311,72 +311,32 @@ class R_MAPPO:
                 * attack_actions_flat
             ).sum() / attack_count.clamp_min(1.0)
 
-        if self._use_policy_active_masks:
-            active_agent_count = (
-                active_masks_batch.sum()
-                .clamp_min(1.0)
-            )
-
-            dist_entropy = (
-                joint_entropy
-                * active_masks_batch
-            ).sum() / active_agent_count
-
-            mean_action_entropy = (
-                action_entropy
-                * active_masks_batch
-            ).sum() / active_agent_count
-
-            mean_target_entropy = (
-                target_entropy
-                * active_masks_batch
-            ).sum() / active_agent_count
-
-            attack_actions = (
-                actions_batch[..., 0]
-                == self.policy.attack_action_index
-            )
-
-            attack_actions = check(
-                attack_actions
-            ).to(
-                device=self.device,
-                dtype=torch.float32,
-            )
-
-            active_attacks = (
-                attack_actions
-                * active_masks_batch.squeeze(-1)
-            )
-
-            attack_fraction = (
-                active_attacks.sum()
-                / active_agent_count
-            )
-        else:
-            dist_entropy = joint_entropy.mean()
-            mean_action_entropy = action_entropy.mean()
-            mean_target_entropy = target_entropy.mean()
-
-            attack_actions = (
-                check(actions_batch)[..., 0]
-                == self.policy.attack_action_index
-            ).to(
-                device=self.device,
-                dtype=torch.float32,
-            )
-
-            attack_fraction = attack_actions.mean()
-
         value_active_masks_batch = active_masks_batch
+
         if return_batch.ndim == values.ndim + 1:
             agent_masks = active_masks_batch
-            active_agent_count = agent_masks.sum(dim=-2)
-            value_preds_batch = value_preds_batch.mean(dim=-2)
-            return_batch = (return_batch * agent_masks).sum(dim=-2) / (
+
+            active_agent_count = (
+                agent_masks.sum(dim=-2)
+            )
+
+            safe_active_agent_count = (
                 active_agent_count.clamp_min(1.0)
             )
-            value_active_masks_batch = (active_agent_count > 0).to(
+
+            value_preds_batch = (
+                value_preds_batch
+                * agent_masks
+            ).sum(dim=-2) / safe_active_agent_count
+
+            return_batch = (
+                return_batch
+                * agent_masks
+            ).sum(dim=-2) / safe_active_agent_count
+
+            value_active_masks_batch = (
+                active_agent_count > 0
+            ).to(
                 dtype=values.dtype
             )
 
