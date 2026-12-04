@@ -21,13 +21,13 @@
         "continue_training"     : true,
         "buffer_size"           : 3000,
         "mini_batch"            : 4,
-        "episodes"              : 300,
+        "episodes"              : 150,
         "number_of_environments": 4,
         "number_of_engines"     : 4,
         "save_every_x_episode"  : 10,
-        "maximum_steps"         : 1000,
+        "maximum_steps"         : 1500,
         "mappo": {
-            "learning_rate": 5e-5,
+            "learning_rate": 3e-5,
             "gamma": 0.99
         }
 },
