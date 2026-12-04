@@ -46,8 +46,8 @@ class TrainerArgs:
         self.use_naive_recurrent_policy = False
         self.use_max_grad_norm = True
         self.use_clipped_value_loss = False
-        self.use_huber_loss = False
+        self.use_huber_loss = True
         self.use_popart = False
-        self.use_valuenorm = False
+        self.use_valuenorm = True
         self.use_value_active_masks = True
         self.use_policy_active_masks = True

@@ -767,11 +767,25 @@ class R_MAPPO:
             self._use_popart
             or self._use_valuenorm
         ):
+            value_preds = torch.as_tensor(
+                buffer.value_preds[:valid_steps],
+                dtype=torch.float32,
+                device=self.device,
+            )
+
+            with torch.no_grad():
+                value_preds = (
+                    self.value_normalizer.denormalize(
+                        value_preds
+                    )
+                    .detach()
+                    .cpu()
+                    .numpy()
+                )
+
             advantages = (
                 buffer.returns[:valid_steps]
-                - self.value_normalizer.denormalize(
-                    buffer.value_preds[:valid_steps]
-                )
+                - value_preds
             )
         else:
             advantages = (
