@@ -202,7 +202,10 @@ class R_MAPPO_Policy:
             if action_mask.ndim == 1:
                 action_mask = action_mask.unsqueeze(0)
 
-            if action_mask.size(0) == 1 and batch_size > 1:
+            if (
+                action_mask.size(0) == 1
+                and batch_size > 1
+            ):
                 action_mask = action_mask.expand(
                     batch_size,
                     -1,
@@ -214,40 +217,57 @@ class R_MAPPO_Policy:
             ):
                 raise ValueError(
                     "available_actions has an invalid shape: "
-                    f"expected {(batch_size, self.action_dim)}, "
-                    f"got {tuple(action_mask.shape)}."
+                    f"expected={(batch_size, self.action_dim)}, "
+                    f"actual={tuple(action_mask.shape)}."
                 )
 
             action_mask = action_mask.clone()
 
-        if target_mask is not None:
+        if target_mask is None:
+            # Ohne Target-Daten darf Attack nicht ausgewählt werden.
+            action_mask[
+                :,
+                self.attack_action_index,
+            ] = False
+
+        else:
             target_mask_tensor = self._tensor(
                 target_mask,
                 torch.bool,
             )
 
             if target_mask_tensor.ndim == 1:
-                target_mask_tensor = target_mask_tensor.unsqueeze(0)
+                target_mask_tensor = (
+                    target_mask_tensor.unsqueeze(0)
+                )
 
             if (
                 target_mask_tensor.size(0) == 1
                 and batch_size > 1
             ):
-                target_mask_tensor = target_mask_tensor.expand(
-                    batch_size,
-                    -1,
+                target_mask_tensor = (
+                    target_mask_tensor.expand(
+                        batch_size,
+                        -1,
+                    )
                 )
 
-            if target_mask_tensor.size(0) != batch_size:
+            if (
+                target_mask_tensor.ndim != 2
+                or target_mask_tensor.size(0)
+                != batch_size
+            ):
                 raise ValueError(
-                    "target_mask batch size does not match observations: "
-                    f"obs batch={batch_size}, "
-                    f"target mask={tuple(target_mask_tensor.shape)}."
+                    "target_mask has an invalid shape: "
+                    f"obs_batch={batch_size}, "
+                    f"target_mask="
+                    f"{tuple(target_mask_tensor.shape)}."
                 )
 
-            has_valid_target = target_mask_tensor.any(dim=-1)
+            has_valid_target = (
+                target_mask_tensor.any(dim=-1)
+            )
 
-            # Angriff für Agents ohne gültiges Ziel deaktivieren.
             action_mask[
                 ~has_valid_target,
                 self.attack_action_index,
@@ -256,12 +276,15 @@ class R_MAPPO_Policy:
         valid_actions = action_mask.any(dim=-1)
 
         if not valid_actions.all():
-            invalid_rows = (~valid_actions).nonzero(
+            invalid_rows = (
+                ~valid_actions
+            ).nonzero(
                 as_tuple=False
             ).flatten()
 
             raise ValueError(
-                "Agents have no valid action after target-aware masking: "
+                "Agents have no valid action after "
+                "target-aware masking: "
                 f"rows={invalid_rows.detach().cpu().tolist()}, "
                 f"mask={action_mask.detach().cpu().tolist()}."
             )
@@ -389,7 +412,66 @@ class R_MAPPO_Policy:
             target_mask_tensor is not None
             and target_mask_tensor.ndim == 1
         ):
-            target_mask_tensor = target_mask_tensor.unsqueeze(0)
+            target_mask_tensor = (
+                target_mask_tensor.unsqueeze(0)
+            )
+
+        batch_size = obs.size(0)
+
+        if target_features_tensor is not None:
+            if (
+                target_features_tensor.size(0) == 1
+                and batch_size > 1
+            ):
+                target_features_tensor = (
+                    target_features_tensor.expand(
+                        batch_size,
+                        -1,
+                        -1,
+                    )
+                )
+
+            if target_features_tensor.size(0) != batch_size:
+                raise ValueError(
+                    "Target-feature batch does not match "
+                    "observation batch: "
+                    f"obs={tuple(obs.shape)}, "
+                    f"features="
+                    f"{tuple(target_features_tensor.shape)}."
+                )
+
+        if target_mask_tensor is not None:
+            if (
+                target_mask_tensor.size(0) == 1
+                and batch_size > 1
+            ):
+                target_mask_tensor = (
+                    target_mask_tensor.expand(
+                        batch_size,
+                        -1,
+                    )
+                )
+
+            if target_mask_tensor.size(0) != batch_size:
+                raise ValueError(
+                    "Target-mask batch does not match "
+                    "observation batch: "
+                    f"obs={tuple(obs.shape)}, "
+                    f"mask={tuple(target_mask_tensor.shape)}."
+                )
+
+        if (
+            target_features_tensor is not None
+            and target_mask_tensor is not None
+            and target_features_tensor.size(1)
+            != target_mask_tensor.size(1)
+        ):
+            raise ValueError(
+                "Target candidate count differs between "
+                "features and mask: "
+                f"features={tuple(target_features_tensor.shape)}, "
+                f"mask={tuple(target_mask_tensor.shape)}."
+            )
 
         # Die Attack-Action wird hier deaktiviert, wenn kein Ziel
         # vorhanden ist.
