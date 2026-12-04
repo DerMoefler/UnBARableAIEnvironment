@@ -1047,7 +1047,8 @@ def determine_action_count(
 
 def build_csv_columns(
     action_count: int,
-) -> listaction_columns = [
+) -> list[str]:
+    action_columns = [
         f"action_{index}_count"
         for index in range(action_count)
     ]
