@@ -18,19 +18,52 @@ class RewardConfig:
     time_penalty: float = 0.002
     clip_min: float = -15.0
     clip_max: float = 15.0
+    # If True, the damage and kill terms are divided by the size of the team
+    # they refer to (enemy terms by the enemy team size, own terms by the own
+    # team size). The coefficients then mean "total reward for wiping out the
+    # whole enemy team" / "total penalty for losing the whole own team", so
+    # the shaped return has the same scale in every curriculum stage.
+    # win / loss / time_penalty are never scaled.
+    normalize_by_team_size: bool = False
 
 
 class RewardCalculator:
     """Calculates training rewards from per-step team statistics."""
-    
 
-    def __init__(self, training_team_id: int, enemy_team_ids: Iterable[int], config: RewardConfig) -> None:
+
+    def __init__(
+        self,
+        training_team_id: int,
+        enemy_team_ids: Iterable[int],
+        config: RewardConfig,
+        own_team_size: Optional[int] = None,
+        enemy_team_size: Optional[int] = None,
+    ) -> None:
         self.training_team_id = training_team_id
         self.enemy_team_ids = tuple(
             int(team_id)
             for team_id in enemy_team_ids
         )
         self.config = config
+
+        # Scale factors for the damage / kill terms. Team sizes are passed in
+        # explicitly (from the start script) instead of being read from the
+        # first observation, because enemies may not all be visible at reset.
+        if config.normalize_by_team_size:
+            for label, size in (
+                ("own_team_size", own_team_size),
+                ("enemy_team_size", enemy_team_size),
+            ):
+                if size is None or int(size) < 1:
+                    raise ValueError(
+                        f"normalize_by_team_size requires {label} >= 1, "
+                        f"got {size!r}."
+                    )
+            self.own_scale = 1.0 / int(own_team_size)
+            self.enemy_scale = 1.0 / int(enemy_team_size)
+        else:
+            self.own_scale = 1.0
+            self.enemy_scale = 1.0
 
         self.prev_own_health_sum = 0.0
         self.prev_enemy_health_sum = 0.0
@@ -94,10 +127,16 @@ class RewardCalculator:
 
         config = self.config
         reward = (
-            config.damage_enemy_coef * enemy_damage_done
-            - config.damage_own_coef * own_damage_taken
-            + config.enemy_kill * enemy_kills
-            - config.own_death * own_deaths
+            self.enemy_scale
+            * (
+                config.damage_enemy_coef * enemy_damage_done
+                + config.enemy_kill * enemy_kills
+            )
+            - self.own_scale
+            * (
+                config.damage_own_coef * own_damage_taken
+                + config.own_death * own_deaths
+            )
         )
 
         # Determine episode outcome reward
@@ -107,7 +146,7 @@ class RewardCalculator:
         if terminated or truncated:
             if outcome == EpisodeOutcome.WON:
                 win_bonus = config.win
- 
+
             elif outcome == EpisodeOutcome.LOST:
                 loss_penalty = config.loss
 
@@ -139,7 +178,7 @@ class RewardCalculator:
             self,
             current_units: List[bar_ai.UnitData],
         ) -> Dict[str, Any]:
-    
+
             own_alive = [
                 unit
                 for unit in current_units
@@ -147,9 +186,9 @@ class RewardCalculator:
                 and not bool(unit.is_dead)
                 and float(unit.health) > 0.0
             ]
-    
+
             remembered_enemy_alive = self.unit_memory.get_alive_units()
-    
+
             return {
                 "own_health_sum": float(sum(
                     self._health_units(unit)
@@ -162,7 +201,7 @@ class RewardCalculator:
                 "own_alive_count": len(own_alive),
                 "enemy_alive_count": len(remembered_enemy_alive),
             }
-    
+
     @staticmethod
     def _make_info(
         stats: Dict[str, Any],
