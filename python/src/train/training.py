@@ -12,6 +12,11 @@ import numpy as np
 import torch
 
 from src.environment.environmentpool import EnvironmentPool
+from src.train.curriculum import (
+    CurriculumManager,
+    CurriculumStage,
+    write_stage_config,
+)
 from src.environment.startscript_builder import StartScriptConfig
 from src.train.mappo.obs_r_mappo import (
     PreparedStep,
@@ -32,6 +37,11 @@ logger = logging.getLogger(__name__)
 EXPERIMENTS_DIRECTORY = Path(
     "./experiments"
 )
+
+# Derived config used by the environments while a curriculum is active.
+# It lives next to config.json so environment logs land in the same folder.
+CURRICULUM_STAGE_CONFIG_NAME = "config.curriculum.json"
+CURRICULUM_STATE_NAME = "curriculum_state.json"
 
 
 @dataclass(frozen=True)
@@ -275,6 +285,82 @@ def _episode_metrics(
             info.keys()
         ),
     }
+
+# ---------------------------------------------------------------------------
+# Curriculum helpers
+# ---------------------------------------------------------------------------
+
+
+def _verify_stage_environment(
+    environment: Any,
+    stage: CurriculumStage,
+) -> None:
+    """
+    Fail loudly if the engine did not pick up the stage's unit counts.
+
+    Without this check a mis-wired stage config would silently train on the
+    wrong difficulty.
+    """
+    startscript = environment.startscript_config
+
+    actual = (
+        int(startscript.number_of_agents),
+        int(startscript.number_of_enemies),
+    )
+    expected = (
+        stage.own_count,
+        stage.enemy_count,
+    )
+
+    if actual != expected:
+        raise RuntimeError(
+            "Environment does not match the curriculum stage "
+            f"'{stage.name}': (own, enemy) expected={expected}, "
+            f"actual={actual}. Check that StartScriptConfig derives its "
+            "unit counts from engine.units of the stage config."
+        )
+
+
+def _switch_curriculum_stage(
+    *,
+    pool: EnvironmentPool,
+    config: dict[str, Any],
+    stage: CurriculumStage,
+    experiment_directory: Path,
+) -> EnvironmentPool:
+    """Close the running engines and start new ones for ``stage``."""
+    logger.info(
+        "Curriculum: restarting environments for stage '%s' "
+        "(own=%d, enemy=%d)",
+        stage.name,
+        stage.own_count,
+        stage.enemy_count,
+    )
+
+    pool.close_environements()
+
+    stage_config_path = write_stage_config(
+        config,
+        stage,
+        experiment_directory / CURRICULUM_STAGE_CONFIG_NAME,
+    )
+
+    new_pool = EnvironmentPool(stage_config_path)
+    new_pool.initialize_environements()
+
+    if not new_pool.environments:
+        raise RuntimeError(
+            "EnvironmentPool contains no environments after "
+            "switching the curriculum stage."
+        )
+
+    _verify_stage_environment(
+        new_pool.environments[0],
+        stage,
+    )
+
+    return new_pool
+
 
 # ---------------------------------------------------------------------------
 # Configuration and logging
@@ -676,8 +762,32 @@ def main(
 
     success = False
 
+    curriculum = CurriculumManager.from_config(config)
+    curriculum_state_path = run_directory / CURRICULUM_STATE_NAME
+    environment_config_path = paths.config_path
+
+    if curriculum is not None:
+        if bool(training_config.get("continue_training", False)):
+            curriculum.load_state(curriculum_state_path)
+
+        logger.info(
+            "Curriculum enabled with stages %s",
+            [stage.name for stage in curriculum.stages],
+        )
+        logger.info(
+            "Curriculum: %s",
+            curriculum.describe(),
+        )
+
+        environment_config_path = write_stage_config(
+            config,
+            curriculum.current_stage,
+            paths.experiment_directory
+            / CURRICULUM_STAGE_CONFIG_NAME,
+        )
+
     pool = EnvironmentPool(
-        paths.config_path
+        environment_config_path
     )
 
     try:
@@ -707,6 +817,12 @@ def main(
         # Aktuell wird nur die erste Umgebung verwendet.
         environment = pool.environments[0]
 
+        if curriculum is not None:
+            _verify_stage_environment(
+                environment,
+                curriculum.current_stage,
+            )
+
         unbarable_ai_team_ids = (
             environment.unbarable_ai_team_ids
         )
@@ -724,12 +840,17 @@ def main(
         reference_team_id = unbarable_ai_team_ids[0]
 
         number_of_agents = (
-            environment.startscript_config.number_of_agents 
+            environment.startscript_config.number_of_agents
         )
 
         number_of_enemies = (
-            environment.startscript_config.number_of_enemies 
+            environment.startscript_config.number_of_enemies
         )
+
+        if curriculum is not None:
+            # Network input sizes must not depend on the current stage.
+            number_of_agents = curriculum.target_stage.own_count
+            number_of_enemies = curriculum.target_stage.enemy_count
 
         initial_episode: tuple[
             dict[str, Any],
@@ -1767,6 +1888,23 @@ def main(
                     ] = True
 
             # -----------------------------------------------------------
+            # Curriculum bookkeeping
+            # -----------------------------------------------------------
+
+            stage_advanced = False
+            played_stage: CurriculumStage | None = None
+
+            if curriculum is not None:
+                played_stage = curriculum.current_stage
+                stage_advanced = curriculum.record_game(
+                    won=bool(
+                        episode_won_by_team[
+                            reference_team_id
+                        ]
+                    )
+                )
+
+            # -----------------------------------------------------------
             # Bootstrap and returns
             # -----------------------------------------------------------
 
@@ -1837,6 +1975,7 @@ def main(
                 episodes_in_current_update
                 >= episodes_per_update
                 or is_last_episode
+                or stage_advanced
             )
 
             train_info: dict[str, float] | None = None
@@ -1956,6 +2095,16 @@ def main(
                 terminated,
                 truncated,
             )
+            if curriculum is not None and played_stage is not None:
+                logger.info(
+                    "Curriculum: played_stage=%s own=%d enemy=%d "
+                    "stage_advanced=%s | %s",
+                    played_stage.name,
+                    played_stage.own_count,
+                    played_stage.enemy_count,
+                    stage_advanced,
+                    curriculum.describe(),
+                )
 
             for team_id in unbarable_ai_team_ids:
                 logger.info(
@@ -2079,9 +2228,12 @@ def main(
             )
 
             if (
-                save_interval > 0
-                and episode_number
-                % save_interval == 0
+                (
+                    save_interval > 0
+                    and episode_number
+                    % save_interval == 0
+                )
+                or stage_advanced
             ):
                 checkpoint_path = (
                     _save_checkpoint(
@@ -2097,6 +2249,22 @@ def main(
                     "Saved checkpoint: %s",
                     checkpoint_path,
                 )
+
+            if curriculum is not None:
+                curriculum.save_state(
+                    curriculum_state_path
+                )
+
+            if stage_advanced and not is_last_episode:
+                pool = _switch_curriculum_stage(
+                    pool=pool,
+                    config=config,
+                    stage=curriculum.current_stage,
+                    experiment_directory=(
+                        paths.experiment_directory
+                    ),
+                )
+                environment = pool.environments[0]
 
         # ---------------------------------------------------------------
         # Final checkpoint
