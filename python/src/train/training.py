@@ -6,6 +6,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 import argparse
+import concurrent.futures
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import numpy as np
@@ -354,10 +357,11 @@ def _switch_curriculum_stage(
             "switching the curriculum stage."
         )
 
-    _verify_stage_environment(
-        new_pool.environments[0],
-        stage,
-    )
+    for new_environment in new_pool.environments:
+        _verify_stage_environment(
+            new_environment,
+            stage,
+        )
 
     return new_pool
 
@@ -664,6 +668,628 @@ def _save_checkpoint(
     return episode_path
 
 
+# ---------------------------------------------------------------------------
+# Episode rollout: one game in one environment
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class EpisodeResult:
+    """Everything the training loop needs from one finished game."""
+
+    env_index: int
+    buffers: list[RolloutBuffer]
+    won: bool
+    lost: bool
+    terminated: bool
+    truncated: bool
+    outcome: str | None
+    player_turns: int
+    episode_reward: float
+    duration_seconds: float
+    reward_by_team: dict[int, float]
+    won_by_team: dict[int, bool]
+    lost_by_team: dict[int, bool]
+    ally_alive_by_team: dict[int, int | None]
+    enemy_alive_by_team: dict[int, int | None]
+    enemy_damage_by_team: dict[int, float]
+    own_damage_by_team: dict[int, float]
+    action_counts_by_team: dict[int, np.ndarray]
+
+
+def run_episode(
+    *,
+    environment: Any,
+    env_index: int,
+    adapters: dict[int, RMAPPOObservationAdapter],
+    runner: MAPPOPolicyRunner,
+    device: torch.device,
+    buffer_size: int,
+    maximum_steps: int,
+    gamma: float,
+    gae_lambda: float,
+    reference_team_id: int,
+    episode_number: int,
+    initial_episode: tuple[dict[str, Any], dict[str, Any]] | None = None,
+) -> EpisodeResult:
+    """
+    Play one game in ``environment`` with the current policy.
+
+    This is the former inline episode body of main(). It only reads shared
+    state (policy weights) and touches nothing but its own environment,
+    adapters and buffers, so several of these can run in parallel threads.
+    The policy must not be updated while any of them is running.
+    """
+    started_at = time.monotonic()
+    team_ids = tuple(environment.unbarable_ai_team_ids)
+
+    buffers = _create_episode_buffers(
+        adapters,
+        buffer_size=buffer_size,
+        device=device,
+    )
+
+    # -----------------------------------------------------------------
+    # Reset
+    # -----------------------------------------------------------------
+
+    if initial_episode is None:
+        obs_raw, step_info = environment.reset()
+    else:
+        obs_raw, step_info = initial_episode
+
+    if not isinstance(obs_raw, dict):
+        raise TypeError(
+            "BAR_Environment.reset() must return the observation "
+            f"as a dictionary, got {type(obs_raw).__name__}."
+        )
+
+    if not isinstance(step_info, dict):
+        raise TypeError(
+            "BAR_Environment.reset() must return info as a dictionary, "
+            f"got {type(step_info).__name__}."
+        )
+
+    if "current_team_id" not in step_info:
+        raise KeyError(
+            "BAR_Environment.reset() info does not contain "
+            "'current_team_id'."
+        )
+
+    current_team_id = int(step_info["current_team_id"])
+
+    if current_team_id not in adapters:
+        raise ValueError(
+            "Environment returned an unknown team ID: "
+            f"current_team_id={current_team_id}, "
+            f"available_team_ids={sorted(adapters)}."
+        )
+
+    adapters[current_team_id].reset_episode(obs_raw)
+
+    prepared_by_team: dict[int, PreparedStep] = {
+        current_team_id: adapters[current_team_id].prepare(obs_raw=obs_raw)
+    }
+
+    pending_transitions: dict[int, dict[str, Any] | None] = {
+        team_id: None for team_id in team_ids
+    }
+
+    initialized_teams: set[int] = {current_team_id}
+
+    rnn_states_by_team: dict[int, np.ndarray] = {}
+    rnn_states_critic_by_team: dict[int, np.ndarray] = {}
+
+    for team_id in team_ids:
+        (
+            rnn_states_by_team[team_id],
+            rnn_states_critic_by_team[team_id],
+        ) = _make_rnn_state_arrays(
+            adapters[team_id].num_agents,
+            recurrent_n=1,
+            hidden_size=1,
+        )
+
+    episode_reward = 0.0
+    reward_by_team = {team_id: 0.0 for team_id in team_ids}
+    won_by_team = {team_id: False for team_id in team_ids}
+    lost_by_team = {team_id: False for team_id in team_ids}
+    ally_alive_by_team: dict[int, int | None] = {team_id: None for team_id in team_ids}
+    enemy_alive_by_team: dict[int, int | None] = {team_id: None for team_id in team_ids}
+    enemy_damage_by_team = {team_id: 0.0 for team_id in team_ids}
+    own_damage_by_team = {team_id: 0.0 for team_id in team_ids}
+    action_counts_by_team = {
+        team_id: np.zeros(adapters[team_id].action_dim, dtype=np.int64)
+        for team_id in team_ids
+    }
+
+    final_step_info: dict[str, Any] = {}
+    done = False
+    terminated = False
+    truncated = False
+    step_count = 0
+    maximum_turns = maximum_steps * len(team_ids)
+    step_info_now = step_info
+
+    # -----------------------------------------------------------------
+    # Step loop
+    # -----------------------------------------------------------------
+
+    while not done:
+        if step_count > maximum_turns + 1:
+            raise RuntimeError(
+                "Environment exceeded the expected number "
+                "of player turns without terminating or truncating: "
+                f"episode={episode_number}, env={env_index}, "
+                f"player_turns={step_count}, "
+                f"maximum_turns={maximum_turns}, "
+                f"maximum_episode_steps={maximum_steps}."
+            )
+
+        if "current_team_id" not in step_info_now:
+            raise KeyError("Environment info does not contain 'current_team_id'.")
+
+        acting_team_id = int(step_info_now["current_team_id"])
+
+        if acting_team_id not in adapters:
+            raise ValueError(
+                "Environment selected an unknown acting team: "
+                f"acting_team_id={acting_team_id}, "
+                f"available_team_ids={sorted(adapters)}."
+            )
+
+        if acting_team_id not in prepared_by_team:
+            raise RuntimeError(
+                "No prepared observation exists for the current team: "
+                f"acting_team_id={acting_team_id}."
+            )
+
+        adapter = adapters[acting_team_id]
+        prepared = prepared_by_team[acting_team_id]
+        action_counts = action_counts_by_team[acting_team_id]
+
+        # ---------------------------------------------------------
+        # Policy inference
+        # ---------------------------------------------------------
+
+        policy_step = runner.act(prepared)
+
+        if device.type == "cuda":
+            torch.cuda.synchronize(device)
+
+        for row, action_type in enumerate(
+            int(action) for action in policy_step.actions[:, 0]
+        ):
+            if prepared.active_mask[row, 0] <= 0.0:
+                continue
+
+            if 0 <= action_type < adapter.action_dim:
+                action_counts[action_type] += 1
+            else:
+                logger.warning(
+                    "Sampled invalid action %d for team %d; "
+                    "expected range [0, %d]",
+                    action_type,
+                    acting_team_id,
+                    adapter.action_dim - 1,
+                )
+
+        if pending_transitions[acting_team_id] is not None:
+            raise RuntimeError(
+                "A pending transition already exists "
+                f"for the acting team: team_id={acting_team_id}."
+            )
+
+        pending_transitions[acting_team_id] = {
+            "prepared": prepared,
+            "policy_step": policy_step,
+            "rnn_states": rnn_states_by_team[acting_team_id].copy(),
+            "rnn_states_critic": rnn_states_critic_by_team[acting_team_id].copy(),
+        }
+
+        bar_actions = runner.create_bar_actions(
+            policy_step,
+            prepared,
+            team_id=acting_team_id,
+        )
+
+        # ---------------------------------------------------------
+        # Environment step
+        # ---------------------------------------------------------
+
+        (
+            next_obs_raw,
+            reward,
+            terminated,
+            truncated,
+            next_step_info,
+        ) = environment.step(bar_actions)
+
+        if not isinstance(terminated, bool):
+            raise TypeError(
+                "BAR_Environment.step() must return terminated as bool, "
+                f"got {type(terminated).__name__}."
+            )
+
+        if not isinstance(truncated, bool):
+            raise TypeError(
+                "BAR_Environment.step() must return truncated as bool, "
+                f"got {type(truncated).__name__}."
+            )
+
+        if terminated and truncated:
+            raise RuntimeError(
+                "BAR_Environment.step() returned terminated=True and "
+                "truncated=True simultaneously."
+            )
+
+        if not isinstance(next_step_info, dict):
+            raise TypeError(
+                "BAR_Environment.step() must return info as a dictionary, "
+                f"got {type(next_step_info).__name__}."
+            )
+
+        if not isinstance(next_obs_raw, dict):
+            raise TypeError(
+                "BAR_Environment.step() must return the observation "
+                f"as a dictionary, got {type(next_obs_raw).__name__}."
+            )
+
+        if (
+            "acting_team_id" in next_step_info
+            and int(next_step_info["acting_team_id"]) != acting_team_id
+        ):
+            raise RuntimeError(
+                "Environment returned information for the wrong "
+                "acting team: "
+                f"expected={acting_team_id}, "
+                f"received={next_step_info['acting_team_id']}."
+            )
+
+        reward_team_id = int(next_step_info["reward_team_id"])
+
+        if reward_team_id not in adapters:
+            raise RuntimeError(
+                "Environment returned a reward for an unknown team: "
+                f"reward_team_id={reward_team_id}, "
+                f"available_team_ids={sorted(adapters)}."
+            )
+
+        reward_adapter = adapters[reward_team_id]
+
+        if reward_team_id not in initialized_teams:
+            reward_adapter.reset_episode(next_obs_raw)
+            initialized_teams.add(reward_team_id)
+
+        next_prepared = reward_adapter.prepare(obs_raw=next_obs_raw)
+
+        if terminated:
+            continuation_masks = np.zeros(
+                (reward_adapter.num_agents, 1),
+                dtype=np.float32,
+            )
+        else:
+            continuation_masks = np.asarray(
+                next_prepared.active_mask,
+                dtype=np.float32,
+            ).copy()
+
+        prepared_by_team[reward_team_id] = next_prepared
+
+        if int(next_step_info["current_team_id"]) != reward_team_id:
+            raise RuntimeError(
+                "Environment returned inconsistent team IDs: "
+                f"current_team_id={next_step_info['current_team_id']}, "
+                f"reward_team_id={reward_team_id}."
+            )
+
+        pending = pending_transitions[reward_team_id]
+
+        if pending is not None:
+            reward_array = reward_adapter.prepare_reward(reward)
+
+            buffers[reward_team_id].insert(
+                share_obs=pending["prepared"].share_obs,
+                obs=pending["prepared"].obs,
+                rnn_states=pending["rnn_states"],
+                rnn_states_critic=pending["rnn_states_critic"],
+                actions=pending["policy_step"].actions,
+                action_log_probs=pending["policy_step"].action_log_probs,
+                value_preds=pending["policy_step"].value_predictions,
+                rewards=reward_array,
+                masks=continuation_masks,
+                active_masks=pending["prepared"].active_mask.copy(),
+                available_actions=pending["prepared"].available_actions,
+                candidate_target_features=pending["prepared"].target_features,
+                candidate_target_mask=pending["prepared"].target_mask,
+            )
+
+            step_reward = float(reward_array.mean())
+            episode_reward += step_reward
+            reward_by_team[reward_team_id] += step_reward
+            pending_transitions[reward_team_id] = None
+
+        done = bool(terminated or truncated)
+        final_step_info = next_step_info
+
+        metrics = _episode_metrics(next_step_info)
+
+        won_by_team[reward_team_id] = won_by_team[reward_team_id] or metrics["won"]
+        lost_by_team[reward_team_id] = lost_by_team[reward_team_id] or metrics["lost"]
+
+        if metrics["own_alive_count"] is not None:
+            ally_alive_by_team[reward_team_id] = metrics["own_alive_count"]
+
+        if metrics["enemy_alive_count"] is not None:
+            enemy_alive_by_team[reward_team_id] = metrics["enemy_alive_count"]
+
+        enemy_damage_by_team[reward_team_id] += metrics["enemy_damage_done"]
+        own_damage_by_team[reward_team_id] += metrics["own_damage_taken"]
+
+        step_count += 1
+        step_info_now = next_step_info
+
+    # -----------------------------------------------------------------
+    # Validate episode end
+    # -----------------------------------------------------------------
+
+    non_empty_team_ids = [
+        team_id for team_id in team_ids if buffers[team_id].step > 0
+    ]
+
+    if not non_empty_team_ids:
+        raise RuntimeError(
+            f"Episode {episode_number} (env {env_index}) produced "
+            "no complete transitions."
+        )
+
+    unresolved_team_ids = [
+        team_id
+        for team_id, pending in pending_transitions.items()
+        if pending is not None
+    ]
+
+    if unresolved_team_ids:
+        logger.warning(
+            "Episode %d env %d ended with unresolved pending "
+            "transitions for teams %s. These transitions "
+            "will not be added to the rollout buffers.",
+            episode_number,
+            env_index,
+            unresolved_team_ids,
+        )
+
+    if step_count <= 0:
+        raise RuntimeError(
+            f"Episode {episode_number} (env {env_index}) "
+            "ended without executing a step."
+        )
+
+    for team_id in team_ids:
+        final_enemy_alive = enemy_alive_by_team[team_id]
+        final_ally_alive = ally_alive_by_team[team_id]
+
+        if final_enemy_alive is not None and int(final_enemy_alive) <= 0:
+            won_by_team[team_id] = True
+
+        if final_ally_alive is not None and int(final_ally_alive) <= 0:
+            lost_by_team[team_id] = True
+
+    # -----------------------------------------------------------------
+    # Bootstrap and returns
+    # -----------------------------------------------------------------
+
+    for team_id in non_empty_team_ids:
+        adapter = adapters[team_id]
+
+        if terminated:
+            next_value = np.zeros((adapter.num_agents, 1), dtype=np.float32)
+        else:
+            # Truncated episode: bootstrap from the last available
+            # observation of the respective team.
+            if team_id not in prepared_by_team:
+                raise RuntimeError(
+                    "No prepared observation is available "
+                    "for truncated-episode bootstrapping: "
+                    f"team_id={team_id}."
+                )
+
+            next_value = runner.predict_values(
+                prepared_by_team[team_id].share_obs,
+                num_agents=adapter.num_agents,
+            )
+
+        buffers[team_id].compute_returns(
+            next_value,
+            gamma=gamma,
+            gae_lambda=gae_lambda,
+        )
+
+    return EpisodeResult(
+        env_index=env_index,
+        buffers=[buffers[team_id] for team_id in non_empty_team_ids],
+        won=bool(won_by_team[reference_team_id]),
+        lost=bool(lost_by_team[reference_team_id]),
+        terminated=bool(terminated),
+        truncated=bool(truncated),
+        outcome=final_step_info.get("episode_outcome"),
+        player_turns=step_count,
+        episode_reward=episode_reward,
+        duration_seconds=time.monotonic() - started_at,
+        reward_by_team=reward_by_team,
+        won_by_team=won_by_team,
+        lost_by_team=lost_by_team,
+        ally_alive_by_team=ally_alive_by_team,
+        enemy_alive_by_team=enemy_alive_by_team,
+        enemy_damage_by_team=enemy_damage_by_team,
+        own_damage_by_team=own_damage_by_team,
+        action_counts_by_team=action_counts_by_team,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Parallel collection
+# ---------------------------------------------------------------------------
+
+
+def _build_team_adapters(
+    config: dict[str, Any],
+    *,
+    team_ids: tuple[int, ...],
+    reference_team_id: int,
+    number_of_agents: int,
+    number_of_enemies: int,
+) -> dict[int, RMAPPOObservationAdapter]:
+    """
+    One adapter per controlled team. Adapters keep per-episode state
+    (stable unit slots), so every environment needs its own set.
+    """
+    shared_max_enemy_slots = max(number_of_agents, number_of_enemies)
+    shared_max_ally_slots = shared_max_enemy_slots - 1
+
+    return {
+        team_id: RMAPPOObservationAdapter.from_config(
+            config,
+            team_id=team_id,
+            num_agents=(
+                number_of_agents
+                if team_id == reference_team_id
+                else number_of_enemies
+            ),
+            max_enemy_slots=shared_max_enemy_slots,
+            max_ally_slots=shared_max_ally_slots,
+        )
+        for team_id in team_ids
+    }
+
+
+def _validate_adapters(
+    adapters: dict[int, RMAPPOObservationAdapter],
+    reference_adapter: RMAPPOObservationAdapter,
+) -> None:
+    for team_id, adapter in adapters.items():
+        for name in (
+            "obs_dim",
+            "action_dim",
+            "target_feature_dim",
+            "share_obs_dim",
+        ):
+            if getattr(adapter, name) != getattr(reference_adapter, name):
+                raise ValueError(
+                    f"All UnBARableAI teams must use the same {name}: "
+                    f"team_id={team_id}, "
+                    f"{name}={getattr(adapter, name)}, "
+                    f"expected={getattr(reference_adapter, name)}."
+                )
+
+
+def _collect_round(
+    *,
+    executor: ThreadPoolExecutor,
+    pool: EnvironmentPool,
+    env_adapters: list[dict[int, RMAPPOObservationAdapter]],
+    runner: MAPPOPolicyRunner,
+    device: torch.device,
+    buffer_size: int,
+    maximum_steps: int,
+    gamma: float,
+    gae_lambda: float,
+    reference_team_id: int,
+    episode_number: int,
+    initial_episode: tuple[dict[str, Any], dict[str, Any]] | None,
+    round_timeout: float,
+) -> tuple[list[EpisodeResult], dict[int, BaseException]]:
+    """
+    Play one game in every environment concurrently.
+
+    Returns the finished games (sorted by environment index) and the
+    exceptions of environments that failed or exceeded ``round_timeout``.
+    A failed environment never takes the other ones down.
+    """
+    futures: dict[concurrent.futures.Future, int] = {}
+
+    for index, environment in enumerate(pool.environments):
+        future = executor.submit(
+            run_episode,
+            environment=environment,
+            env_index=index,
+            adapters=env_adapters[index],
+            runner=runner,
+            device=device,
+            buffer_size=buffer_size,
+            maximum_steps=maximum_steps,
+            gamma=gamma,
+            gae_lambda=gae_lambda,
+            reference_team_id=reference_team_id,
+            episode_number=episode_number,
+            initial_episode=initial_episode if index == 0 else None,
+        )
+        futures[future] = index
+
+    done, not_done = concurrent.futures.wait(
+        futures,
+        timeout=round_timeout,
+    )
+
+    results: list[EpisodeResult] = []
+    failures: dict[int, BaseException] = {}
+
+    for future in done:
+        index = futures[future]
+
+        try:
+            results.append(future.result())
+        except Exception as exc:
+            failures[index] = exc
+            logger.error(
+                "Environment %d failed during episode %d: %r",
+                index,
+                episode_number,
+                exc,
+                exc_info=exc,
+            )
+
+    if not_done:
+        for future in not_done:
+            index = futures[future]
+            failures[index] = TimeoutError(
+                f"Environment {index} did not finish within "
+                f"{round_timeout:.0f} s."
+            )
+            logger.error(
+                "Environment %d exceeded the round timeout of %.0f s "
+                "in episode %d; killing its engine.",
+                index,
+                round_timeout,
+                episode_number,
+            )
+
+            # Closing the environment stops its engine and gRPC servers,
+            # which unblocks the worker thread that is waiting on them.
+            try:
+                pool.environments[index].close()
+            except Exception:
+                logger.exception(
+                    "Closing hung environment %d failed.",
+                    index,
+                )
+
+        still_running = concurrent.futures.wait(
+            not_done,
+            timeout=60.0,
+        ).not_done
+
+        if still_running:
+            logger.error(
+                "%d worker thread(s) are still blocked after their "
+                "environment was closed.",
+                len(still_running),
+            )
+
+    results.sort(key=lambda result: result.env_index)
+
+    return results, failures
+
 
 # ---------------------------------------------------------------------------
 # Main
@@ -673,33 +1299,20 @@ def _save_checkpoint(
 def main(
     run_name: str,
 ) -> None:
-    paths = resolve_experiment_paths(
-        run_name
-    )
+    paths = resolve_experiment_paths(run_name)
 
     (
         config,
         training_config,
         mappo_config,
-    ) = load_training_config(
-        paths.config_path
-    )
+    ) = load_training_config(paths.config_path)
 
-
-    config, training_config, mappo_config = load_training_config(
-        paths.config_path
-    )
-
-    timestamp = datetime.now().strftime(
-        "%Y-%m-%d_%H-%M-%S"
-    )
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
 
     configure_logging(
         config=config,
         timestamp=timestamp,
-        experiment_directory=(
-            paths.experiment_directory
-        ),
+        experiment_directory=paths.experiment_directory,
     )
 
     logger.info("Starting training")
@@ -712,31 +1325,15 @@ def main(
         else "CPU"
     )
 
-    logger.info(
-        "Using device: %s",
-        device_description,
-    )
+    logger.info("Using device: %s", device_description)
 
-    run_directory = (
-        paths.run_directory
-    )
+    run_directory = paths.run_directory
+    run_directory.mkdir(parents=True, exist_ok=True)
 
-    run_directory.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
+    model_name = config.get("model_name")
 
-    model_name = config.get(
-        "model_name"
-    )
-
-    if (
-        not isinstance(model_name, str)
-        or not model_name.strip()
-    ):
-        raise ValueError(
-            "'model_name' must be a non-empty string."
-        )
+    if not isinstance(model_name, str) or not model_name.strip():
+        raise ValueError("'model_name' must be a non-empty string.")
 
     model_name = model_name.strip()
 
@@ -746,21 +1343,15 @@ def main(
             f"not a directory: {model_name!r}."
         )
 
-    logger.info(
-        "run_name=%s",
-        paths.run_name,
-    )
-
-    logger.info(
-        "config_path=%s",
-        paths.config_path,
-    )
-    logger.info(
-        "run_directory=%s",
-        paths.run_directory,
-    )
+    logger.info("run_name=%s", paths.run_name)
+    logger.info("config_path=%s", paths.config_path)
+    logger.info("run_directory=%s", paths.run_directory)
 
     success = False
+
+    # -------------------------------------------------------------------
+    # Curriculum
+    # -------------------------------------------------------------------
 
     curriculum = CurriculumManager.from_config(config)
     curriculum_state_path = run_directory / CURRICULUM_STATE_NAME
@@ -774,21 +1365,16 @@ def main(
             "Curriculum enabled with stages %s",
             [stage.name for stage in curriculum.stages],
         )
-        logger.info(
-            "Curriculum: %s",
-            curriculum.describe(),
-        )
+        logger.info("Curriculum: %s", curriculum.describe())
 
         environment_config_path = write_stage_config(
             config,
             curriculum.current_stage,
-            paths.experiment_directory
-            / CURRICULUM_STAGE_CONFIG_NAME,
+            paths.experiment_directory / CURRICULUM_STAGE_CONFIG_NAME,
         )
 
-    pool = EnvironmentPool(
-        environment_config_path
-    )
+    pool = EnvironmentPool(environment_config_path)
+    executor: ThreadPoolExecutor | None = None
 
     try:
 
@@ -796,42 +1382,33 @@ def main(
         # Environment pool
         # ---------------------------------------------------------------
 
-        logger.info(
-            "Creating EnvironmentPool"
-        )
+        logger.info("Creating EnvironmentPool")
 
         pool.initialize_environements()
 
         if not pool.environments:
-            raise RuntimeError(
-                "EnvironmentPool contains "
-                "no environments."
-            )
+            raise RuntimeError("EnvironmentPool contains no environments.")
+
+        number_of_environments = len(pool.environments)
 
         logger.info(
-            "EnvironmentPool created with "
-            "%d environment(s)",
-            len(pool.environments),
+            "EnvironmentPool created with %d environment(s)",
+            number_of_environments,
         )
 
-        # Aktuell wird nur die erste Umgebung verwendet.
         environment = pool.environments[0]
 
-        if curriculum is not None:
-            _verify_stage_environment(
-                environment,
-                curriculum.current_stage,
-            )
-
-        unbarable_ai_team_ids = (
-            environment.unbarable_ai_team_ids
-        )
+        unbarable_ai_team_ids = tuple(environment.unbarable_ai_team_ids)
 
         if not unbarable_ai_team_ids:
-            raise RuntimeError(
-                "Environment contains no "
-                "UnBARableAI team IDs."
-            )
+            raise RuntimeError("Environment contains no UnBARableAI team IDs.")
+
+        if curriculum is not None:
+            for pool_environment in pool.environments:
+                _verify_stage_environment(
+                    pool_environment,
+                    curriculum.current_stage,
+                )
 
         # ---------------------------------------------------------------
         # Observation adapters and policy
@@ -839,48 +1416,41 @@ def main(
 
         reference_team_id = unbarable_ai_team_ids[0]
 
-        number_of_agents = (
-            environment.startscript_config.number_of_agents
-        )
-
-        number_of_enemies = (
-            environment.startscript_config.number_of_enemies
-        )
+        number_of_agents = environment.startscript_config.number_of_agents
+        number_of_enemies = environment.startscript_config.number_of_enemies
 
         if curriculum is not None:
             # Network input sizes must not depend on the current stage.
             number_of_agents = curriculum.target_stage.own_count
             number_of_enemies = curriculum.target_stage.enemy_count
 
-        initial_episode: tuple[
-            dict[str, Any],
-            dict[str, Any],
-        ] | None = None
+        # The first episode of environment 0 may already have been played
+        # out by the unit_def_ids discovery below.
+        initial_episode: tuple[dict[str, Any], dict[str, Any]] | None = None
+
         adapter_config = config.get("adapter")
+
         if not isinstance(adapter_config, dict):
-            raise ValueError(
-                "Configuration must contain an 'adapter' object."
-            )
+            raise ValueError("Configuration must contain an 'adapter' object.")
 
         if not adapter_config.get("unit_def_ids", []):
-            initial_observation, initial_step_info = (
-                environment.reset()
-            )
+            initial_observation, initial_step_info = environment.reset()
+
             if not isinstance(initial_observation, dict):
                 raise TypeError(
                     "BAR_Environment.reset() must return the observation "
                     "as a dictionary, got "
                     f"{type(initial_observation).__name__}."
                 )
+
             if not isinstance(initial_step_info, dict):
                 raise TypeError(
                     "BAR_Environment.reset() must return info as a dictionary, "
                     f"got {type(initial_step_info).__name__}."
                 )
 
-            engine_unit_def_ids = initial_step_info.get(
-                "unit_def_ids"
-            )
+            engine_unit_def_ids = initial_step_info.get("unit_def_ids")
+
             if (
                 not isinstance(engine_unit_def_ids, (list, tuple))
                 or not engine_unit_def_ids
@@ -897,112 +1467,33 @@ def main(
                             initial_observation
                         )
                     )
-                    | {
-                        int(unit_def_id)
-                        for unit_def_id in engine_unit_def_ids
-                    }
+                    | {int(unit_def_id) for unit_def_id in engine_unit_def_ids}
                 )
             )
-            adapter_config["unit_def_ids"] = list(
-                detected_unit_def_ids
-            )
-            initial_episode = (
-                initial_observation,
-                initial_step_info,
-            )
+            adapter_config["unit_def_ids"] = list(detected_unit_def_ids)
+            initial_episode = (initial_observation, initial_step_info)
+
             logger.info(
                 "Auto-discovered unit_def_ids from configured rosters and "
                 "initial observation: %s",
                 detected_unit_def_ids,
             )
 
-        shared_max_enemy_slots = max(
-            number_of_agents,
-            number_of_enemies,
-        )
-        shared_max_ally_slots = (
-            shared_max_enemy_slots - 1
-        )
-
-        adapters: dict[
-            int,
-            RMAPPOObservationAdapter,
-        ] = {}
-
-        for team_id in unbarable_ai_team_ids:
-            if team_id == reference_team_id:
-                num_agents = number_of_agents
-            else:
-                num_agents = number_of_enemies
-
-            adapters[team_id] = (
-                RMAPPOObservationAdapter.from_config(
-                    config,
-                    team_id=team_id,
-                    num_agents=num_agents,
-                    max_enemy_slots=shared_max_enemy_slots,
-                    max_ally_slots=shared_max_ally_slots,
-                )
+        env_adapters = [
+            _build_team_adapters(
+                config,
+                team_ids=unbarable_ai_team_ids,
+                reference_team_id=reference_team_id,
+                number_of_agents=number_of_agents,
+                number_of_enemies=number_of_enemies,
             )
-
-
-        reference_adapter = adapters[
-            reference_team_id
+            for _ in range(number_of_environments)
         ]
 
-        for team_id, adapter in adapters.items():
+        reference_adapter = env_adapters[0][reference_team_id]
 
-            if (
-                adapter.obs_dim
-                != reference_adapter.obs_dim
-            ):
-                raise ValueError(
-                    "All UnBARableAI teams must use "
-                    "the same observation dimension: "
-                    f"team_id={team_id}, "
-                    f"obs_dim={adapter.obs_dim}, "
-                    f"expected="
-                    f"{reference_adapter.obs_dim}."
-                )
-
-            if (
-                adapter.action_dim
-                != reference_adapter.action_dim
-            ):
-                raise ValueError(
-                    "All UnBARableAI teams must use "
-                    "the same action dimension: "
-                    f"team_id={team_id}, "
-                    f"action_dim={adapter.action_dim}, "
-                    f"expected="
-                    f"{reference_adapter.action_dim}."
-                )
-
-            if (
-                adapter.target_feature_dim
-                != reference_adapter.target_feature_dim
-            ):
-                raise ValueError(
-                    "All UnBARableAI teams must use "
-                    "the same target feature dimension: "
-                    f"team_id={team_id}, "
-                    f"target_feature_dim="
-                    f"{adapter.target_feature_dim}, "
-                    f"expected="
-                    f"{reference_adapter.target_feature_dim}."
-                )
-            if (
-                adapter.share_obs_dim
-                != reference_adapter.share_obs_dim
-            ):
-                raise ValueError(
-                    "All UnBARableAI teams must use "
-                    "the same shared observation dimension: "
-                    f"team_id={team_id}, "
-                    f"share_obs_dim={adapter.share_obs_dim}, "
-                    f"expected="
-                    f"{reference_adapter.share_obs_dim}."
-                )
+        for adapters in env_adapters:
+            _validate_adapters(adapters, reference_adapter)
 
         runner = MAPPOPolicyRunner.from_config(
             config,
@@ -1014,7 +1505,7 @@ def main(
 
         policy = runner.policy
 
-        for team_id, adapter in adapters.items():
+        for team_id, adapter in env_adapters[0].items():
             logger.info(
                 "Created observation adapter: "
                 "team_id=%d obs_dim=%d "
@@ -1029,8 +1520,7 @@ def main(
             )
 
         logger.info(
-            "Created policy runner: "
-            "obs_dim=%d actions=%d",
+            "Created policy runner: obs_dim=%d actions=%d",
             reference_adapter.obs_dim,
             reference_adapter.action_dim,
         )
@@ -1044,18 +1534,11 @@ def main(
         # Configuration validation
         # ---------------------------------------------------------------
 
-        maximum_steps = int(
-            training_config["maximum_steps"]
-        )
-        buffer_size = int(
-            training_config["buffer_size"]
-        )
+        maximum_steps = int(training_config["maximum_steps"])
+        buffer_size = int(training_config["buffer_size"])
 
         episodes_per_update = int(
-            training_config.get(
-                "episodes_per_update",
-                1,
-            )
+            training_config.get("episodes_per_update", 1)
         )
 
         if episodes_per_update <= 0:
@@ -1064,17 +1547,18 @@ def main(
                 f"episodes_per_update={episodes_per_update}."
             )
 
+        # One episode = one game in every environment ("round"). The PPO
+        # update runs after episodes_per_update rounds.
         logger.info(
-            "PPO rollout configuration: "
-            "episodes_per_update=%d",
+            "PPO rollout configuration: environments=%d "
+            "episodes_per_update=%d (games per update=%d)",
+            number_of_environments,
             episodes_per_update,
+            episodes_per_update * number_of_environments,
         )
 
         if maximum_steps <= 0:
-            raise ValueError(
-                "maximum_steps must be greater "
-                "than 0."
-            )
+            raise ValueError("maximum_steps must be greater than 0.")
 
         if buffer_size < maximum_steps:
             raise ValueError(
@@ -1084,18 +1568,28 @@ def main(
                 f"maximum_steps={maximum_steps}."
             )
 
-        continue_training = training_config.get(
-            "continue_training"
+        round_timeout = float(
+            training_config.get("round_timeout_seconds", 900.0)
+        )
+        max_consecutive_env_failures = int(
+            training_config.get("max_consecutive_env_failures", 5)
         )
 
-        if not isinstance(
-            continue_training,
-            bool,
-        ):
+        if round_timeout <= 0:
+            raise ValueError("round_timeout_seconds must be greater than 0.")
+
+        if max_consecutive_env_failures < 1:
             raise ValueError(
-                "'continue_training' must be "
-                "a boolean."
+                "max_consecutive_env_failures must be at least 1."
             )
+
+        continue_training = training_config.get("continue_training")
+
+        if not isinstance(continue_training, bool):
+            raise ValueError("'continue_training' must be a boolean.")
+
+        gamma = float(mappo_config["gamma"])
+        gae_lambda = float(mappo_config.get("gae_lambda", 0.95))
 
         # ---------------------------------------------------------------
         # Optional checkpoint loading
@@ -1104,53 +1598,32 @@ def main(
         start_episode = 0
 
         if continue_training:
-            checkpoint_path = (
-                run_directory
-                / model_name
-            )
+            checkpoint_path = run_directory / model_name
 
-            start_episode = (
-                runner.load_checkpoint(
-                    checkpoint_path,
-                    load_optimizers=True,
-                )
+            start_episode = runner.load_checkpoint(
+                checkpoint_path,
+                load_optimizers=True,
             )
 
             logger.info(
-                "Resumed training from %s "
-                "at episode %d",
+                "Resumed training from %s at episode %d",
                 checkpoint_path,
                 start_episode,
             )
 
         legacy_learning_rate = float(
-            mappo_config.get(
-                "learning_rate",
-                1e-4,
-            )
+            mappo_config.get("learning_rate", 1e-4)
         )
         actor_learning_rate = float(
-            mappo_config.get(
-                "actor_lr",
-                legacy_learning_rate,
-            )
+            mappo_config.get("actor_lr", legacy_learning_rate)
         )
         critic_learning_rate = float(
-            mappo_config.get(
-                "critic_lr",
-                legacy_learning_rate,
-            )
+            mappo_config.get("critic_lr", legacy_learning_rate)
         )
 
         for optimizer, learning_rate in (
-            (
-                policy.actor_optimizer,
-                actor_learning_rate,
-            ),
-            (
-                policy.critic_optimizer,
-                critic_learning_rate,
-            ),
+            (policy.actor_optimizer, actor_learning_rate),
+            (policy.critic_optimizer, critic_learning_rate),
         ):
             for parameter_group in optimizer.param_groups:
                 parameter_group["lr"] = learning_rate
@@ -1162,13 +1635,10 @@ def main(
         )
 
         # ---------------------------------------------------------------
-        # Buffers and trainer
+        # Trainer
         # ---------------------------------------------------------------
 
-        pending_update_buffers: list[
-            RolloutBuffer
-        ] = []
-
+        pending_update_buffers: list[RolloutBuffer] = []
         episodes_in_current_update = 0
 
         logger.info(
@@ -1179,15 +1649,8 @@ def main(
         )
 
         trainer_args = TrainerArgs()
-        trainer_args.num_mini_batch = int(
-            training_config["mini_batch"]
-        )
-        trainer_args.ppo_epoch = int(
-            training_config.get(
-                "ppo_epoch",
-                5,
-            )
-        )
+        trainer_args.num_mini_batch = int(training_config["mini_batch"])
+        trainer_args.ppo_epoch = int(training_config.get("ppo_epoch", 5))
 
         trainer = R_MAPPO(
             trainer_args,
@@ -1195,29 +1658,24 @@ def main(
             device=device,
         )
 
-        recurrent_n = 1
-        hidden_size = 1
+        final_episode = start_episode + int(training_config["episodes"])
+        save_interval = int(training_config["save_every_x_episode"])
 
-        final_episode = (
-            start_episode
-            + int(training_config["episodes"])
+        executor = ThreadPoolExecutor(
+            max_workers=number_of_environments,
+            thread_name_prefix="env-worker",
         )
 
+        env_failure_streak = [0] * number_of_environments
+        episode = start_episode
+
         # ---------------------------------------------------------------
-        # Episode loop
+        # Episode loop: one round = one game in every environment
         # ---------------------------------------------------------------
 
-        for episode in range(
-            start_episode,
-            final_episode,
-        ):
+        while episode < final_episode:
             episode_number = episode + 1
-
-            buffers = _create_episode_buffers(
-                adapters,
-                buffer_size=buffer_size,
-                device=device,
-            )
+            round_started_at = time.monotonic()
 
             logger.info(
                 "Starting episode %d of %d",
@@ -1225,670 +1683,72 @@ def main(
                 final_episode,
             )
 
-            # -----------------------------------------------------------
-            # Reset
-            # -----------------------------------------------------------
-
-            if initial_episode is None:
-                obs_raw, step_info = environment.reset()
-            else:
-                obs_raw, step_info = initial_episode
-                initial_episode = None
-
-            if not isinstance(obs_raw, dict):
-                raise TypeError(
-                    "BAR_Environment.reset() must return the observation "
-                    f"as a dictionary, got {type(obs_raw).__name__}."
-                )
-
-            if not isinstance(step_info, dict):
-                raise TypeError(
-                    "BAR_Environment.reset() must return info as a dictionary, "
-                    f"got {type(step_info).__name__}."
-                )
-
-            if "current_team_id" not in step_info:
-                raise KeyError(
-                    "BAR_Environment.reset() info does not contain "
-                    "'current_team_id'."
-                )
-
-            current_team_id = int(
-                step_info["current_team_id"]
-            )
-
-            if current_team_id not in adapters:
-                raise ValueError(
-                    "Environment returned an unknown team ID: "
-                    f"current_team_id={current_team_id}, "
-                    f"available_team_ids={sorted(adapters)}."
-                )
-
-            current_adapter = adapters[current_team_id]
-            current_adapter.reset_episode(obs_raw)
-
-            prepared_by_team: dict[int, PreparedStep] = {
-                current_team_id: current_adapter.prepare(
-                    obs_raw=obs_raw,
-                )
-            }
-
-            pending_transitions: dict[
-                int,
-                dict[str, Any] | None,
-            ] = {
-                team_id: None
-                for team_id in unbarable_ai_team_ids
-            }
-
-            logger.debug(
-                "Episode %d initial team=%d stable unit slots=%s",
-                episode_number,
-                current_team_id,
-                current_adapter.agent_unit_ids,
-            )
-
-            episode_reward = 0.0
-
-            episode_rewards_by_team = {
-                team_id: 0.0
-                for team_id in environment.unbarable_ai_team_ids
-            }
-
-            done = False
-            terminated = False
-            truncated = False
-            step_count = 0
-
-            action_counts_by_team = {
-                team_id: np.zeros(
-                    adapters[team_id].action_dim,
-                    dtype=np.int64,
-                )
-                for team_id in environment.unbarable_ai_team_ids
-            }
-
-            action_trace_by_team: dict[
-                int,
-                list[list[int]],
-            ] = {
-                team_id: []
-                for team_id in environment.unbarable_ai_team_ids
-            }
-
-            episode_won_by_team = {
-                team_id: False
-                for team_id in environment.unbarable_ai_team_ids
-            }
-
-            episode_lost_by_team = {
-                team_id: False
-                for team_id in environment.unbarable_ai_team_ids
-            }
-
-            final_ally_alive_by_team: dict[
-                int,
-                int | None,
-            ] = {
-                team_id: None
-                for team_id in environment.unbarable_ai_team_ids
-            }
-
-            final_enemy_alive_by_team: dict[
-                int,
-                int | None,
-            ] = {
-                team_id: None
-                for team_id in environment.unbarable_ai_team_ids
-            }
-
-            enemy_damage_done_by_team = {
-                team_id: 0.0
-                for team_id in environment.unbarable_ai_team_ids
-            }
-
-            own_damage_taken_by_team = {
-                team_id: 0.0
-                for team_id in environment.unbarable_ai_team_ids
-            }
-
-            last_info_keys: list[str] = []
-
-            final_step_info: dict[
-                str,
-                Any,
-            ] = {}
-
-            rnn_states_by_team: dict[
-                int,
-                np.ndarray,
-            ] = {}
-
-            rnn_states_critic_by_team: dict[
-                int,
-                np.ndarray,
-            ] = {}
-
-            for team_id in environment.unbarable_ai_team_ids:
-                (
-                    rnn_states_by_team[team_id],
-                    rnn_states_critic_by_team[team_id],
-                ) = _make_rnn_state_arrays(
-                    adapters[team_id].num_agents,
-                    recurrent_n=recurrent_n,
-                    hidden_size=hidden_size,
-                )
-
+            # Policy weights stay fixed while the workers collect.
             trainer.prep_rollout()
             runner.set_evaluation_mode()
 
-            # -----------------------------------------------------------
-            # Step loop
-            # -----------------------------------------------------------
-
-            initialized_teams: set[int] = {
-                current_team_id
-            }
-
-            maximum_turns = (
-                maximum_steps
-                * len(unbarable_ai_team_ids)
+            results, failures = _collect_round(
+                executor=executor,
+                pool=pool,
+                env_adapters=env_adapters,
+                runner=runner,
+                device=device,
+                buffer_size=buffer_size,
+                maximum_steps=maximum_steps,
+                gamma=gamma,
+                gae_lambda=gae_lambda,
+                reference_team_id=reference_team_id,
+                episode_number=episode_number,
+                initial_episode=initial_episode,
+                round_timeout=round_timeout,
             )
 
-            while not done:
-                if step_count > maximum_turns + 1:
-                    raise RuntimeError(
-                        "Environment exceeded the expected number "
-                        "of player turns without terminating or truncating: "
-                        f"episode={episode_number}, "
-                        f"player_turns={step_count}, "
-                        f"maximum_turns={maximum_turns}, "
-                        f"maximum_episode_steps={maximum_steps}."
-                    )
+            initial_episode = None
 
-                if "current_team_id" not in step_info:
-                    raise KeyError(
-                        "Environment info does not contain "
-                        "'current_team_id'."
-                    )
+            # -----------------------------------------------------------
+            # Failure handling: restart broken environments, give up if
+            # the same environment keeps failing.
+            # -----------------------------------------------------------
 
-                acting_team_id = int(
-                    step_info["current_team_id"]
-                )
-
-                if acting_team_id not in adapters:
-                    raise ValueError(
-                        "Environment selected an unknown acting team: "
-                        f"acting_team_id={acting_team_id}, "
-                        f"available_team_ids={sorted(adapters)}."
-                    )
-
-                if acting_team_id not in prepared_by_team:
-                    raise RuntimeError(
-                        "No prepared observation exists for the current team: "
-                        f"acting_team_id={acting_team_id}."
-                    )
-
-                adapter = adapters[acting_team_id]
-
-                prepared = prepared_by_team[
-                    acting_team_id
-                ]
-
-                rnn_states = rnn_states_by_team[
-                    acting_team_id
-                ]
-
-                rnn_states_critic = (
-                    rnn_states_critic_by_team[
-                        acting_team_id
-                    ]
-                )
-
-                action_counts = action_counts_by_team[
-                    acting_team_id
-                ]
-
-                # -------------------------------------------------------
-                # Policy inference
-                # -------------------------------------------------------
-
-                policy_step = runner.act(
-                    prepared
-                )
-
-                if device.type == "cuda":
-                    torch.cuda.synchronize(
-                        device
-                    )
-
-                action_types = [
-                    int(action)
-                    for action
-                    in policy_step.actions[:, 0]
-                ]
-
-                action_trace_by_team[
-                    acting_team_id
-                ].append(
-                    action_types
-                )
-
-                for row, action_type in enumerate(
-                    action_types
-                ):
-                    if (
-                        prepared.active_mask[
-                            row,
-                            0,
-                        ]
-                        <= 0.0
-                    ):
-                        continue
-
-                    if (
-                        0
-                        <= action_type
-                        < adapter.action_dim
-                    ):
-                        action_counts[action_type] += 1
-                    else:
-                        logger.warning(
-                            "Sampled invalid action %d for team %d; "
-                            "expected range [0, %d]",
-                            action_type,
-                            acting_team_id,
-                            adapter.action_dim - 1,
-                        )
-
-                if (
-                    pending_transitions[
-                        acting_team_id
-                    ]
-                    is not None
-                ):
-                    raise RuntimeError(
-                        "A pending transition already exists "
-                        "for the acting team: "
-                        f"team_id={acting_team_id}."
-                    )
-
-                pending_transitions[
-                    acting_team_id
-                ] = {
-                    "prepared": prepared,
-                    "policy_step": policy_step,
-                    "rnn_states": (
-                        rnn_states.copy()
-                    ),
-                    "rnn_states_critic": (
-                        rnn_states_critic.copy()
-                    ),
-                }
-
-                # -------------------------------------------------------
-                # Convert policy output to BAR actions
-                # -------------------------------------------------------
-
-                bar_actions = runner.create_bar_actions(
-                    policy_step,
-                    prepared,
-                    team_id=acting_team_id,
-                )
-
-                # -------------------------------------------------------
-                # Environment step
-                # -------------------------------------------------------
-
-                (
-                    next_obs_raw,
-                    reward,
-                    terminated,
-                    truncated,
-                    next_step_info,
-                ) = environment.step(
-                    bar_actions
-                )
-
-                if not isinstance(terminated, bool):
-                    raise TypeError(
-                        "BAR_Environment.step() must return terminated as bool, "
-                        f"got {type(terminated).__name__}."
-                    )
-
-                if not isinstance(truncated, bool):
-                    raise TypeError(
-                        "BAR_Environment.step() must return truncated as bool, "
-                        f"got {type(truncated).__name__}."
-                    )
-
-                if terminated and truncated:
-                    raise RuntimeError(
-                        "BAR_Environment.step() returned terminated=True and "
-                        "truncated=True simultaneously."
-                    )
-
-                if not isinstance(next_step_info, dict):
-                    raise TypeError(
-                        "BAR_Environment.step() must return info as a dictionary, "
-                        f"got {type(next_step_info).__name__}."
-                    )
-
-                if not isinstance(next_obs_raw, dict):
-                    raise TypeError(
-                        "BAR_Environment.step() must return the observation "
-                        f"as a dictionary, got {type(next_obs_raw).__name__}."
-                    )
-
-                if (
-                    "acting_team_id" in next_step_info
-                    and int(
-                        next_step_info["acting_team_id"]
-                    ) != acting_team_id
-                ):
-                    raise RuntimeError(
-                        "Environment returned information for the wrong "
-                        "acting team: "
-                        f"expected={acting_team_id}, "
-                        f"received={next_step_info['acting_team_id']}."
-                    )
-
-                reward_team_id = int(
-                    next_step_info["reward_team_id"]
-                )
-
-                if reward_team_id not in adapters:
-                    raise RuntimeError(
-                        "Environment returned a reward for an unknown team: "
-                        f"reward_team_id={reward_team_id}, "
-                        f"available_team_ids={sorted(adapters)}."
-                    )
-
-                reward_adapter = adapters[
-                    reward_team_id
-                ]
-
-                if reward_team_id not in initialized_teams:
-                    reward_adapter.reset_episode(
-                        next_obs_raw
-                    )
-
-                    initialized_teams.add(
-                        reward_team_id
-                    )
-
-                    logger.debug(
-                        "Episode %d initialized team=%d "
-                        "stable unit slots=%s",
-                        episode_number,
-                        reward_team_id,
-                        reward_adapter.agent_unit_ids,
-                    )
-
-                next_prepared = reward_adapter.prepare(
-                    obs_raw=next_obs_raw,
-                )
-
-                if terminated:
-                    continuation_masks = np.zeros(
-                        (
-                            reward_adapter.num_agents,
-                            1,
-                        ),
-                        dtype=np.float32,
-                    )
+            for index in range(number_of_environments):
+                if index in failures:
+                    env_failure_streak[index] += 1
                 else:
-                    continuation_masks = np.asarray(
-                        next_prepared.active_mask,
-                        dtype=np.float32,
-                    ).copy()
+                    env_failure_streak[index] = 0
 
-                prepared_by_team[
-                    reward_team_id
-                ] = next_prepared
+            if failures:
+                worst_streak = max(env_failure_streak)
 
-                returned_current_team_id = int(
-                    next_step_info["current_team_id"]
-                )
-
-                if returned_current_team_id != reward_team_id:
+                if worst_streak > max_consecutive_env_failures:
                     raise RuntimeError(
-                        "Environment returned inconsistent team IDs: "
-                        f"current_team_id={returned_current_team_id}, "
-                        f"reward_team_id={reward_team_id}."
+                        "An environment failed "
+                        f"{worst_streak} times in a row "
+                        f"(limit {max_consecutive_env_failures}); "
+                        "aborting. See the log for the tracebacks."
                     )
 
-
-                pending = pending_transitions[
-                    reward_team_id
-                ]
-
-                if pending is not None:
-                    reward_array = (
-                        reward_adapter.prepare_reward(
-                            reward
-                        )
+                for index in sorted(failures):
+                    logger.warning(
+                        "Restarting environment %d after failure "
+                        "(streak %d/%d)",
+                        index,
+                        env_failure_streak[index],
+                        max_consecutive_env_failures,
                     )
+                    pool.restart_environment(index)
 
-                    masks = np.ones(
-                        (
-                            reward_adapter.num_agents,
-                            1,
-                        ),
-                        dtype=np.float32,
-                    )
-
-                    if terminated:
-                        masks[:] = 0.0
-
-                    buffers[
-                        reward_team_id
-                    ].insert(
-                        share_obs=(
-                            pending["prepared"].share_obs
-                        ),
-                        obs=(
-                            pending["prepared"].obs
-                        ),
-                        rnn_states=(
-                            pending["rnn_states"]
-                        ),
-                        rnn_states_critic=(
-                            pending["rnn_states_critic"]
-                        ),
-                        actions=(
-                            pending["policy_step"].actions
-                        ),
-                        action_log_probs=(
-                            pending[
-                                "policy_step"
-                            ].action_log_probs
-                        ),
-                        value_preds=(
-                            pending[
-                                "policy_step"
-                            ].value_predictions
-                        ),
-                        rewards=reward_array,
-                        masks=continuation_masks,
-                        active_masks=(
-                            pending[
-                                "prepared"
-                            ].active_mask.copy()
-                        ),
-                        available_actions=(
-                            pending[
-                                "prepared"
-                            ].available_actions
-                        ),
-                        candidate_target_features=(
-                            pending[
-                                "prepared"
-                            ].target_features
-                        ),
-                        candidate_target_mask=(
-                            pending[
-                                "prepared"
-                            ].target_mask
-                        ),
-                    )
-
-                    step_reward = float(
-                        reward_array.mean()
-                    )
-
-                    episode_reward += step_reward
-
-                    episode_rewards_by_team[
-                        reward_team_id
-                    ] += step_reward
-
-                    pending_transitions[
-                        reward_team_id
-                    ] = None
-
-                done = bool(
-                    terminated or truncated
-                )
-
-                final_step_info = next_step_info
-
-                # -------------------------------------------------------
-                # Episode metrics for the reward/current team
-                # -------------------------------------------------------
-
-                metrics = _episode_metrics(
-                    next_step_info
-                )
-
-                episode_won_by_team[reward_team_id] = (
-                    episode_won_by_team[reward_team_id]
-                    or metrics["won"]
-                )
-
-                episode_lost_by_team[reward_team_id] = (
-                    episode_lost_by_team[reward_team_id]
-                    or metrics["lost"]
-                )
-
-                if metrics["own_alive_count"] is not None:
-                    final_ally_alive_by_team[
-                        reward_team_id
-                    ] = metrics["own_alive_count"]
-
-                if metrics["enemy_alive_count"] is not None:
-                    final_enemy_alive_by_team[
-                        reward_team_id
-                    ] = metrics["enemy_alive_count"]
-
-                enemy_damage_done_by_team[
-                    reward_team_id
-                ] += metrics["enemy_damage_done"]
-
-                own_damage_taken_by_team[
-                    reward_team_id
-                ] += metrics["own_damage_taken"]
-
-                last_info_keys = metrics[
-                    "info_keys"
-                ]
-
-                step_count += 1
-
-                # -------------------------------------------------------
-                # Episode end
-                # -------------------------------------------------------
-
-                if done:
-                    for team_id in environment.unbarable_ai_team_ids:
-                        rnn_states_by_team[
-                            team_id
-                        ][:] = 0.0
-
-                        rnn_states_critic_by_team[
-                            team_id
-                        ][:] = 0.0
-
-                    step_info = next_step_info
-                    break
-
-                # -------------------------------------------------------
-                # Continue with the next acting team
-                # -------------------------------------------------------
-
-                step_info = next_step_info
-
-
-
-            non_empty_team_ids = [
-                team_id
-                for team_id in unbarable_ai_team_ids
-                if buffers[team_id].step > 0
-            ]
-
-            if not non_empty_team_ids:
-                raise RuntimeError(
-                    f"Episode {episode_number} produced "
-                    "no complete transitions."
-                )
-
-            unresolved_team_ids = [
-                team_id
-                for team_id, pending
-                in pending_transitions.items()
-                if pending is not None
-            ]
-
-            if unresolved_team_ids:
+            if not results:
                 logger.warning(
-                    "Episode %d ended with unresolved pending "
-                    "transitions for teams %s. These transitions "
-                    "will not be added to the rollout buffers.",
+                    "Episode %d produced no finished games; retrying.",
                     episode_number,
-                    unresolved_team_ids,
                 )
+                continue
+
+            episode = episode_number
+            is_last_episode = episode_number == final_episode
 
             # -----------------------------------------------------------
-            # Validate episode end
-            # -----------------------------------------------------------
-
-            if step_count <= 0:
-                raise RuntimeError(
-                    f"Episode {episode_number} "
-                    "ended without executing a step."
-                )
-
-            for team_id in unbarable_ai_team_ids:
-                final_enemy_alive = (
-                    final_enemy_alive_by_team[
-                        team_id
-                    ]
-                )
-
-                final_ally_alive = (
-                    final_ally_alive_by_team[
-                        team_id
-                    ]
-                )
-
-                if (
-                    final_enemy_alive is not None
-                    and int(final_enemy_alive) <= 0
-                ):
-                    episode_won_by_team[
-                        team_id
-                    ] = True
-
-                if (
-                    final_ally_alive is not None
-                    and int(final_ally_alive) <= 0
-                ):
-                    episode_lost_by_team[
-                        team_id
-                    ] = True
-
-            # -----------------------------------------------------------
-            # Curriculum bookkeeping
+            # Curriculum bookkeeping (one record per finished game)
             # -----------------------------------------------------------
 
             stage_advanced = False
@@ -1896,84 +1756,25 @@ def main(
 
             if curriculum is not None:
                 played_stage = curriculum.current_stage
-                stage_advanced = curriculum.record_game(
-                    won=bool(
-                        episode_won_by_team[
-                            reference_team_id
-                        ]
-                    )
-                )
+
+                for result in results:
+                    if curriculum.record_game(won=result.won):
+                        # The remaining games of this round were played on
+                        # the old stage and must not count for the new one.
+                        stage_advanced = True
+                        break
 
             # -----------------------------------------------------------
-            # Bootstrap and returns
+            # PPO update
             # -----------------------------------------------------------
 
-            for team_id in non_empty_team_ids:
-                adapter = adapters[team_id]
-                buffer = buffers[team_id]
-
-                if terminated:
-                    next_value = np.zeros(
-                        (
-                            adapter.num_agents,
-                            1,
-                        ),
-                        dtype=np.float32,
-                    )
-                else:
-                    # Truncated Episode:
-                    # Bootstrap aus der letzten verfügbaren
-                    # Observation des jeweiligen Teams.
-                    if team_id not in prepared_by_team:
-                        raise RuntimeError(
-                            "No prepared observation is available "
-                            "for truncated-episode bootstrapping: "
-                            f"team_id={team_id}."
-                        )
-
-                    next_value = (
-                        runner.predict_values(
-                            prepared_by_team[
-                                team_id
-                            ].share_obs,
-                            num_agents=adapter.num_agents,
-                        )
-                    )
-
-                buffer.compute_returns(
-                    next_value,
-                    gamma=float(
-                        mappo_config["gamma"]
-                    ),
-                    gae_lambda=float(
-                        mappo_config.get(
-                            "gae_lambda",
-                            0.95,
-                        )
-                    ),
-                )
-
-            # -----------------------------------------------------------
-            # Store completed episode buffers for the next PPO update
-            # -----------------------------------------------------------
-            episode_training_buffers = [
-                buffers[team_id]
-                for team_id in non_empty_team_ids
-            ]
-
-            pending_update_buffers.extend(
-                episode_training_buffers
-            )
+            for result in results:
+                pending_update_buffers.extend(result.buffers)
 
             episodes_in_current_update += 1
 
-            is_last_episode = (
-                episode_number == final_episode
-            )
-
             update_due = (
-                episodes_in_current_update
-                >= episodes_per_update
+                episodes_in_current_update >= episodes_per_update
                 or is_last_episode
                 or stage_advanced
             )
@@ -1990,9 +1791,7 @@ def main(
                 )
 
                 if device.type == "cuda":
-                    torch.cuda.synchronize(
-                        device
-                    )
+                    torch.cuda.synchronize(device)
 
                 logger.info(
                     "Completed PPO update: "
@@ -2003,98 +1802,76 @@ def main(
                     episode_number,
                 )
 
-                # Do not call reset() on the accumulated buffers.
-                # They are no longer needed and can simply be released.
                 pending_update_buffers.clear()
                 episodes_in_current_update = 0
             else:
                 logger.info(
-                    "Collected episode for PPO update: "
-                    "%d/%d",
+                    "Collected episode for PPO update: %d/%d",
                     episodes_in_current_update,
                     episodes_per_update,
                 )
 
-            # Ein gemeinsamer Logging-Wert als Mittelwert
-            # über alle trainierten Teams.
-            if train_info is not None:
-                value_loss = float(
-                    train_info.get(
-                        "value_loss",
-                        0.0,
-                    )
-                )
-                policy_loss = float(
-                    train_info.get(
-                        "policy_loss",
-                        0.0,
-                    )
-                )
-                entropy = float(
-                    train_info.get(
-                        "dist_entropy",
-                        0.0,
-                    )
-                )
-                action_entropy = float(
-                    train_info.get(
-                        "action_entropy",
-                        0.0,
-                    )
-                )
-                target_entropy = float(
-                    train_info.get(
-                        "target_entropy",
-                        0.0,
-                    )
-                )
-                target_entropy_on_attack = float(
-                    train_info.get(
-                        "target_entropy_on_attack",
-                        0.0,
-                    )
-                )
-                attack_fraction = float(
-                    train_info.get(
-                        "attack_fraction",
-                        0.0,
-                    )
-                )
-
             # -----------------------------------------------------------
-            # Episode logging
+            # Episode logging (sums over the games of this round)
             # -----------------------------------------------------------
 
-            average_reward_per_step = (
-                episode_reward / step_count
-            )
+            games = len(results)
+            wins = sum(1 for result in results if result.won)
+            total_reward = sum(result.episode_reward for result in results)
+            total_turns = sum(result.player_turns for result in results)
 
-            logger.info(
-                "Episode %d of %d completed",
-                episode_number,
-                final_episode,
-            )
+            logger.info("Episode %d of %d completed", episode_number, final_episode)
             logger.info(
                 "Average Reward per Turn: %.4f",
-                average_reward_per_step,
+                total_reward / max(1, total_turns),
+            )
+            logger.info("Total Episode Reward: %.4f", total_reward)
+            logger.info("Player Turns: %d", total_turns)
+            logger.info(
+                "Environment Games: %d Wins: %d Winrate: %.4f",
+                games,
+                wins,
+                wins / games,
             )
             logger.info(
-                "Total Episode Reward: %.4f",
-                episode_reward,
+                "Round duration: %.1f s",
+                time.monotonic() - round_started_at,
             )
-            logger.info(
-                "Player Turns: %d",
-                step_count,
-            )
-            logger.info(
-                "Episode end: outcome=%s "
-                "terminated=%s truncated=%s",
-                final_step_info.get(
-                    "episode_outcome"
-                ),
-                terminated,
-                truncated,
-            )
+
+            for result in results:
+                logger.info(
+                    "Environment %d: outcome=%s won=%s lost=%s "
+                    "terminated=%s truncated=%s turns=%d reward=%.4f "
+                    "duration=%.1f s",
+                    result.env_index,
+                    result.outcome,
+                    result.won,
+                    result.lost,
+                    result.terminated,
+                    result.truncated,
+                    result.player_turns,
+                    result.episode_reward,
+                    result.duration_seconds,
+                )
+
+                for team_id in unbarable_ai_team_ids:
+                    logger.info(
+                        "Environment %d Team %d: reward=%.4f won=%s lost=%s "
+                        "final_ally_alive=%s final_enemy_alive=%s "
+                        "enemy_damage_done=%.4f own_damage_taken=%.4f "
+                        "action_counts=%s",
+                        result.env_index,
+                        team_id,
+                        result.reward_by_team[team_id],
+                        result.won_by_team[team_id],
+                        result.lost_by_team[team_id],
+                        result.ally_alive_by_team[team_id],
+                        result.enemy_alive_by_team[team_id],
+                        result.enemy_damage_by_team[team_id],
+                        result.own_damage_by_team[team_id],
+                        result.action_counts_by_team[team_id].tolist(),
+                    )
+
             if curriculum is not None and played_stage is not None:
                 logger.info(
                     "Curriculum: played_stage=%s own=%d enemy=%d "
@@ -2106,78 +1883,6 @@ def main(
                     curriculum.describe(),
                 )
 
-            for team_id in unbarable_ai_team_ids:
-                logger.info(
-                    "Team %d Episode Reward: %.4f",
-                    team_id,
-                    episode_rewards_by_team[
-                        team_id
-                    ],
-                )
-                logger.info(
-                    "Team %d Won: %s",
-                    team_id,
-                    episode_won_by_team[
-                        team_id
-                    ],
-                )
-                logger.info(
-                    "Team %d Lost: %s",
-                    team_id,
-                    episode_lost_by_team[
-                        team_id
-                    ],
-                )
-                logger.info(
-                    "Team %d Final Ally Alive: %s",
-                    team_id,
-                    final_ally_alive_by_team[
-                        team_id
-                    ],
-                )
-                logger.info(
-                    "Team %d Final Enemy Alive: %s",
-                    team_id,
-                    final_enemy_alive_by_team[
-                        team_id
-                    ],
-                )
-                logger.info(
-                    "Team %d Enemy Damage Done: %.4f",
-                    team_id,
-                    enemy_damage_done_by_team[
-                        team_id
-                    ],
-                )
-                logger.info(
-                    "Team %d Own Damage Taken: %.4f",
-                    team_id,
-                    own_damage_taken_by_team[
-                        team_id
-                    ],
-                )
-                logger.info(
-                    "Team %d Action Counts: %s",
-                    team_id,
-                    action_counts_by_team[
-                        team_id
-                    ].tolist(),
-                )
-                logger.debug(
-                    "Team %d Action Trace: %s",
-                    team_id,
-                    action_trace_by_team[
-                        team_id
-                    ],
-                )
-            logger.debug(
-                "Last Info Keys: %s",
-                last_info_keys,
-            )
-            logger.debug(
-                "Final Step Info: %s",
-                final_step_info,
-            )
             if train_info is not None:
                 logger.info(
                     "PPO: value_loss=%.6f "
@@ -2190,81 +1895,51 @@ def main(
                     "actor_grad=%.3f "
                     "critic_grad=%.3f "
                     "ratio=%.4f",
-                    value_loss,
-                    policy_loss,
-                    entropy,
-                    action_entropy,
-                    target_entropy,
-                    target_entropy_on_attack,
-                    attack_fraction,
-                    float(
-                        train_info.get(
-                            "actor_grad_norm",
-                            0.0,
-                        )
-                    ),
-                    float(
-                        train_info.get(
-                            "critic_grad_norm",
-                            0.0,
-                        )
-                    ),
-                    float(
-                        train_info.get(
-                            "ratio",
-                            0.0,
-                        )
-                    ),
+                    float(train_info.get("value_loss", 0.0)),
+                    float(train_info.get("policy_loss", 0.0)),
+                    float(train_info.get("dist_entropy", 0.0)),
+                    float(train_info.get("action_entropy", 0.0)),
+                    float(train_info.get("target_entropy", 0.0)),
+                    float(train_info.get("target_entropy_on_attack", 0.0)),
+                    float(train_info.get("attack_fraction", 0.0)),
+                    float(train_info.get("actor_grad_norm", 0.0)),
+                    float(train_info.get("critic_grad_norm", 0.0)),
+                    float(train_info.get("ratio", 0.0)),
                 )
 
             # -----------------------------------------------------------
-            # Periodic checkpoint
+            # Periodic checkpoint (and one on every stage promotion)
             # -----------------------------------------------------------
-
-            save_interval = int(
-                training_config[
-                    "save_every_x_episode"
-                ]
-            )
 
             if (
-                (
-                    save_interval > 0
-                    and episode_number
-                    % save_interval == 0
-                )
+                (save_interval > 0 and episode_number % save_interval == 0)
                 or stage_advanced
             ):
-                checkpoint_path = (
-                    _save_checkpoint(
-                        policy,
-                        reference_adapter,
-                        episode_number,
-                        run_directory,
-                        model_name=model_name,
-                    )
+                checkpoint_path = _save_checkpoint(
+                    policy,
+                    reference_adapter,
+                    episode_number,
+                    run_directory,
+                    model_name=model_name,
                 )
 
-                logger.info(
-                    "Saved checkpoint: %s",
-                    checkpoint_path,
-                )
+                logger.info("Saved checkpoint: %s", checkpoint_path)
 
             if curriculum is not None:
-                curriculum.save_state(
-                    curriculum_state_path
-                )
+                curriculum.save_state(curriculum_state_path)
+
+            # -----------------------------------------------------------
+            # Stage switch: restart ALL environments for the new stage
+            # -----------------------------------------------------------
 
             if stage_advanced and not is_last_episode:
                 pool = _switch_curriculum_stage(
                     pool=pool,
                     config=config,
                     stage=curriculum.current_stage,
-                    experiment_directory=(
-                        paths.experiment_directory
-                    ),
+                    experiment_directory=paths.experiment_directory,
                 )
-                environment = pool.environments[0]
+                env_failure_streak = [0] * len(pool.environments)
 
         # ---------------------------------------------------------------
         # Final checkpoint
@@ -2273,7 +1948,7 @@ def main(
         final_checkpoint = _save_checkpoint(
             policy,
             reference_adapter,
-            final_episode,
+            episode,
             run_directory,
             model_name=model_name,
         )
@@ -2284,39 +1959,35 @@ def main(
         )
         logger.info(
             "Latest model saved to: %s",
-            run_directory
-            / model_name,
+            run_directory / model_name,
         )
 
         success = True
 
     except Exception:
         logger.exception(
-            "Exception occurred during "
-            "%s training.",
+            "Exception occurred during %s training.",
             paths.run_name,
         )
         raise
 
     finally:
+        if executor is not None:
+            executor.shutdown(wait=False, cancel_futures=True)
+
         try:
             pool.close_environements()
         except Exception:
-            logger.exception(
-                "Closing EnvironmentPool failed."
-            )
+            logger.exception("Closing EnvironmentPool failed.")
 
         if success:
             print(
-                "Simulated %s training "
-                "complete!"
-                % paths.run_name,
+                "Simulated %s training complete!" % paths.run_name,
                 flush=True,
             )
         else:
             print(
-                "Simulated %s training "
-                "aborted due to an error."
+                "Simulated %s training aborted due to an error."
                 % paths.run_name,
                 flush=True,
             )

@@ -94,7 +94,11 @@ class BAR_Environment:
                 startscript_config.training_team_id,
             )
 
-        self.session_cfg = EngineSessionConfig(engine_id=0, startscript_config=(startscript_config), unbarable_ai_team_ids=self.unbarable_ai_team_ids) #TODO: later handled by engine pool
+        self.session_cfg = EngineSessionConfig(
+            engine_id=environment_id,
+            startscript_config=(startscript_config),
+            unbarable_ai_team_ids=self.unbarable_ai_team_ids
+        ) #TODO: later handled by engine pool
 
         self.max_episode_steps = max_episode_steps
 
@@ -108,6 +112,28 @@ class BAR_Environment:
             startscript_config.opponent_team_id,
         )
 
+        # (own_team_size, enemy_team_size) per team, used by the optional
+        # reward normalization (RewardConfig.normalize_by_team_size).
+        training_team_size = int(startscript_config.number_of_agents)
+        opponent_team_size = int(startscript_config.number_of_enemies)
+        team_sizes = {
+            startscript_config.training_team_id: (
+                training_team_size,
+                opponent_team_size,
+            ),
+            startscript_config.opponent_team_id: (
+                opponent_team_size,
+                training_team_size,
+            ),
+        }
+        self.logger.info(
+            "[REWARD CONFIG] Environment %s | team sizes (own, enemy) "
+            "per team: %s | normalize_by_team_size=%s",
+            environment_id,
+            team_sizes,
+            reward_config.normalize_by_team_size,
+        )
+
         self.reward_calculators = {
             team_id: RewardCalculator(
                 training_team_id=team_id,
@@ -118,6 +144,8 @@ class BAR_Environment:
                     if other_team_id != team_id
                 ),
                 config=reward_config,
+                own_team_size=team_sizes[team_id][0],
+                enemy_team_size=team_sizes[team_id][1],
             )
             for team_id
             in self.unbarable_ai_team_ids
@@ -182,13 +210,13 @@ class BAR_Environment:
                 "be a JSON object."
             )
 
-        
+
 
         if max_episode_steps is None:
             training_config = config.get(
                 "training"
             )
-    
+
             if not isinstance(
                 training_config,
                 Mapping,
@@ -197,7 +225,7 @@ class BAR_Environment:
                     "Configuration must contain a "
                     "'training' JSON object."
                 )
-            
+
             if (
                 "maximum_steps"
                 not in training_config
@@ -599,13 +627,13 @@ class BAR_Environment:
 
     def _create_observation_dictionary(self, unit_list: List[bar_ai.UnitData]):
         """
-        A dictionary with numpy arrays with all info is being created. The np arrays 
+        A dictionary with numpy arrays with all info is being created. The np arrays
 
         Parameters
         ----------
         unit_list: List[bar_ai.UnitData]
             the units in read from the shared memory
-        
+
         Return
         ------
         dictionary : dict
