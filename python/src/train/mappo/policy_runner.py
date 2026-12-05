@@ -197,10 +197,12 @@ class MAPPOPolicyRunner:
             )
         )
 
-        target_mask_tensor = torch.as_tensor(
-            prepared.target_mask,
-            dtype=torch.bool,
-            device=self.device,
+        target_selectable_mask_tensor = (
+            torch.as_tensor(
+                prepared.target_selectable_mask,
+                dtype=torch.bool,
+                device=self.device,
+            )
         )
 
         with torch.no_grad():
@@ -215,7 +217,7 @@ class MAPPOPolicyRunner:
                 candidate_target_ids=(
                     prepared.target_ids
                 ),
-                target_mask=target_mask_tensor,
+                target_mask=target_selectable_mask_tensor,
                 available_actions=(
                     available_actions_tensor
                 ),
@@ -785,6 +787,7 @@ class MAPPOPolicyRunner:
                 self.target_feature_dim,
             ),
             "target_mask": (num_agents, num_target_slots),
+            "target_selectable_mask": (num_agents, num_target_slots),
             "active_mask": (num_agents, 1),
         }
 
@@ -803,6 +806,9 @@ class MAPPOPolicyRunner:
             ),
             "target_mask": (
                 prepared.target_mask
+            ),
+            "target_selectable_mask": (
+                prepared.target_selectable_mask
             ),
             "active_mask": (
                 prepared.active_mask
