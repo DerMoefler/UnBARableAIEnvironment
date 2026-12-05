@@ -72,6 +72,7 @@
             "src.environment.unit_data_memory": "DEBUG",
             "src.environment.engine_session": "DEBUG",
             "src.train.mappo.obs_r_mappo": "DEBUG",
+            "src.train.mappo.policy_runner": "DEBUG",
             "src.environment.reward": "DEBUG"
         }
     }

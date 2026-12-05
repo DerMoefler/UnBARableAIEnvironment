@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+import logging
 
 import numpy as np
 import torch
@@ -16,6 +17,7 @@ from src.train.mappo.policy import (
     R_MAPPO_Policy,
 )
 
+logger = logging.getLogger(__name__)
 
 MOVEMENT_TARGET_ID = 4211
 
@@ -346,6 +348,24 @@ class MAPPOPolicyRunner:
                 target_unit_id = (
                     MOVEMENT_TARGET_ID
                 )
+
+            
+            logger.debug(
+                "[BAR_ACTION] "
+                "row=%d unit_id=%d "
+                "python_action_index=%d "
+                "cpp_action_id=%d "
+                "target_index=%d "
+                "target_unit_id=%d "
+                "team_id=%d",
+                row,
+                unit_id,
+                action_type,
+                action_type + 1,
+                target_index,
+                target_unit_id,
+                team_id,
+            )
 
             actions.append(
                 self._make_bar_action(
