@@ -67,6 +67,8 @@ class RMAPPOObservationAdapter:
         "relative_pos_x",
         "relative_pos_y",
         "relative_pos_z",
+        "distance",
+        "is_nearest_enemy",
         "los_radius",
         "is_dead",
         "being_built",
@@ -457,6 +459,27 @@ class RMAPPOObservationAdapter:
                 )
             )
 
+            living_enemy_slots = [
+                enemy_slot
+                for enemy_slot, enemy
+                in enumerate(enemies_by_slot)
+                if enemy is not None
+            ]
+
+            nearest_enemy_slot = (
+                min(
+                    living_enemy_slots,
+                    key=lambda enemy_slot: (
+                        self._distance_squared(
+                            enemies_by_slot[enemy_slot],
+                            controlled_unit,
+                        )
+                    ),
+                )
+                if living_enemy_slots
+                else None
+            )
+
             # Stabile Identität der Gegnerslots. Diese Liste enthält
             # auch die ID eines inzwischen getöteten Gegners.
             enemy_ids_by_slot: list[int | None] = [
@@ -498,6 +521,10 @@ class RMAPPOObservationAdapter:
                 encoded_enemy = self._encode_target(
                     enemy,
                     controlled_unit,
+                    is_nearest_enemy=(
+                        enemy_slot
+                        == nearest_enemy_slot
+                    ),
                 )
 
                 obs_start = (
@@ -846,47 +873,169 @@ class RMAPPOObservationAdapter:
             )
         return result
 
-    def _encode_target(self, target: Any, observing_unit: Any) -> np.ndarray:
+    def _encode_target(
+        self,
+        target: Any,
+        observing_unit: Any,
+        *,
+        is_nearest_enemy: bool = False,
+    ) -> np.ndarray:
         base = np.asarray(
             [
                 1.0,
                 self._scaled_max_health(target),
                 self._health_fraction(target),
-                self._relative_position(target, observing_unit, "pos_x"),
-                self._relative_position(target, observing_unit, "pos_y"),
-                self._relative_position(target, observing_unit, "pos_z"),
-                float(self._field(target, "los_radius")) / self.position_scale,
-                float(bool(self._field(target, "is_dead"))),
-                float(bool(self._field(target, "being_built"))),
+                self._relative_position(
+                    target,
+                    observing_unit,
+                    "pos_x",
+                ),
+                self._relative_position(
+                    target,
+                    observing_unit,
+                    "pos_y",
+                ),
+                self._relative_position(
+                    target,
+                    observing_unit,
+                    "pos_z",
+                ),
+                self._scaled_distance(
+                    target,
+                    observing_unit,
+                ),
+                float(is_nearest_enemy),
+                float(
+                    self._field(
+                        target,
+                        "los_radius",
+                    )
+                ) / self.position_scale,
+                float(
+                    bool(
+                        self._field(
+                            target,
+                            "is_dead",
+                        )
+                    )
+                ),
+                float(
+                    bool(
+                        self._field(
+                            target,
+                            "being_built",
+                        )
+                    )
+                ),
             ],
             dtype=np.float32,
         )
-        result = np.concatenate([base, self._unit_type_one_hot(target)])
 
-        if result.shape != (self.target_feature_dim,):
+        result = np.concatenate(
+            [
+                base,
+                self._unit_type_one_hot(target),
+            ]
+        )
+
+        if result.shape != (
+            self.target_feature_dim,
+        ):
             raise RuntimeError(
                 "Target feature schema does not match "
-                f"encoded data: schema={self.target_feature_dim}, "
+                f"encoded data: "
+                f"schema={self.target_feature_dim}, "
                 f"encoded={result.shape}."
             )
+
         return result
 
-    def _encode_enemy_absolute(self, enemy: Any) -> np.ndarray:
+    def _encode_enemy_absolute(
+        self,
+        enemy: Any,
+    ) -> np.ndarray:
+        """
+        Encode an enemy for the centralized critic.
+
+        Distance and nearest-enemy are agent-relative features. They are
+        therefore set to zero in the absolute centralized representation.
+        The critic receives absolute positions of all units and can derive
+        the relevant spatial relationships from them.
+        """
         base = np.asarray(
             [
                 1.0,
-                self._scaled_max_health(enemy),
-                self._health_fraction(enemy),
-                self._scaled_position(enemy, "pos_x"),
-                self._scaled_position(enemy, "pos_y"),
-                self._scaled_position(enemy, "pos_z"),
-                float(self._field(enemy, "los_radius")) / self.position_scale,
-                float(bool(self._field(enemy, "is_dead"))),
-                float(bool(self._field(enemy, "being_built"))),
+                self._scaled_max_health(
+                    enemy
+                ),
+                self._health_fraction(
+                    enemy
+                ),
+                self._scaled_position(
+                    enemy,
+                    "pos_x",
+                ),
+                self._scaled_position(
+                    enemy,
+                    "pos_y",
+                ),
+                self._scaled_position(
+                    enemy,
+                    "pos_z",
+                ),
+
+                # Agent-relative features have no unique meaning
+                # in the centralized absolute enemy representation.
+                0.0,  # distance
+                0.0,  # is_nearest_enemy
+
+                float(
+                    self._field(
+                        enemy,
+                        "los_radius",
+                    )
+                ) / self.position_scale,
+                float(
+                    bool(
+                        self._field(
+                            enemy,
+                            "is_dead",
+                        )
+                    )
+                ),
+                float(
+                    bool(
+                        self._field(
+                            enemy,
+                            "being_built",
+                        )
+                    )
+                ),
             ],
             dtype=np.float32,
         )
-        return np.concatenate([base, self._unit_type_one_hot(enemy)])
+
+        result = np.concatenate(
+            [
+                base,
+                self._unit_type_one_hot(
+                    enemy
+                ),
+            ]
+        )
+
+        if result.shape != (
+            self.target_feature_dim,
+        ):
+            raise RuntimeError(
+                "Absolute enemy feature schema does not "
+                "match target feature width: "
+                f"expected="
+                f"{self.target_feature_dim}, "
+                f"actual={result.shape}."
+            )
+
+        return result
 
     def _encode_command_target(
         self,
@@ -1201,6 +1350,28 @@ class RMAPPOObservationAdapter:
                 "pos_y",
                 "pos_z",
             )
+        )
+
+    def _scaled_distance(
+        self,
+        first: Any,
+        second: Any,
+    ) -> float:
+        squared_distance = sum(
+            (
+                float(self._field(first, coordinate))
+                - float(self._field(second, coordinate))
+            ) ** 2
+            for coordinate in (
+                "pos_x",
+                "pos_y",
+                "pos_z",
+            )
+        )
+
+        return (
+            float(np.sqrt(squared_distance))
+            / self.position_scale
         )
 
     def _is_alive(
