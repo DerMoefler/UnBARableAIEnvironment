@@ -366,17 +366,27 @@ class RMAPPOObservationAdapter:
                 "a mapping containing UnitData objects."
             )
 
-        units = self._all_units(obs_raw)
+        units = self._all_units(
+            obs_raw
+        )
 
         controlled_by_id = {
-            int(self._field(unit, "unit_id")): unit
+            int(
+                self._field(
+                    unit,
+                    "unit_id",
+                )
+            ): unit
             for unit in self._controlled_units(
                 obs_raw
             )
         }
 
-        share_obs = self._encode_share_obs(
-            share_obs_raw, units, controlled_by_id
+        # Stable enemy slots are initialized once and then reused
+        # for every controlled agent and every following step.
+        self._assign_enemy_slots(
+            units,
+            controlled_by_id,
         )
 
         obs = np.zeros(
@@ -440,14 +450,51 @@ class RMAPPOObservationAdapter:
                 controlled_unit
             )
 
-            enemies = self._nearest_enemies(
-                units,
-                controlled_unit,
+            enemies_by_slot = (
+                self._enemies_by_stable_slot(
+                    units,
+                    controlled_unit,
+                )
             )
 
-            for enemy_slot, enemy in enumerate(
-                enemies
+            # Stabile Identität der Gegnerslots. Diese Liste enthält
+            # auch die ID eines inzwischen getöteten Gegners.
+            enemy_ids_by_slot: list[int | None] = [
+                None
+                for _ in range(
+                    self.max_enemy_slots
+                )
+            ]
+
+            for enemy_id, stable_slot in (
+                self._enemy_slots.items()
             ):
+                if not (
+                    0
+                    <= stable_slot
+                    < self.max_enemy_slots
+                ):
+                    raise RuntimeError(
+                        "Invalid stable enemy slot while "
+                        "encoding local observation: "
+                        f"enemy_id={enemy_id}, "
+                        f"slot={stable_slot}, "
+                        f"max_enemy_slots="
+                        f"{self.max_enemy_slots}."
+                    )
+
+                enemy_ids_by_slot[
+                    stable_slot
+                ] = enemy_id
+
+            for enemy_slot, enemy in enumerate(
+                enemies_by_slot
+            ):
+                # Der Slot bleibt reserviert, wird für einen toten oder
+                # verschwundenen Gegner aber als leer dargestellt.
+                if enemy is None:
+                    continue
+
                 encoded_enemy = self._encode_target(
                     enemy,
                     controlled_unit,
@@ -458,6 +505,7 @@ class RMAPPOObservationAdapter:
                     + enemy_slot
                     * self.target_feature_dim
                 )
+
                 obs_end = (
                     obs_start
                     + self.target_feature_dim
@@ -524,10 +572,21 @@ class RMAPPOObservationAdapter:
                 + self.max_ally_slots * self.target_feature_dim
             )
             intent_dim = self.command_target_feature_dim
+            controlled_target_id = int(
+                self._field(
+                    controlled_unit,
+                    "command_target_unit_id",
+                )
+            )
+
             obs[
                 row,
-                target_intent_start:target_intent_start + intent_dim,
-            ] = self._encode_command_target(controlled_unit, enemies)
+                target_intent_start:
+                target_intent_start + intent_dim,
+            ] = self._encode_command_target_id(
+                controlled_target_id,
+                enemy_ids_by_slot,
+            )
 
             ally_intent_start = target_intent_start + intent_dim
             ally_slot = 0
@@ -540,8 +599,19 @@ class RMAPPOObservationAdapter:
                 ally = controlled_by_id.get(ally_id)
                 if ally is not None:
                     start = ally_intent_start + ally_slot * intent_dim
-                    obs[row, start:start + intent_dim] = (
-                        self._encode_command_target(ally, enemies)
+                    ally_target_id = int(
+                        self._field(
+                            ally,
+                            "command_target_unit_id",
+                        )
+                    )
+
+                    obs[
+                        row,
+                        start:start + intent_dim,
+                    ] = self._encode_command_target_id(
+                        ally_target_id,
+                        enemy_ids_by_slot,
                     )
                 ally_slot += 1
 
@@ -637,27 +707,57 @@ class RMAPPOObservationAdapter:
             return share
 
         own_ally_team = int(self._field(reference, "ally_team_id"))
-        enemy_offset = self.max_enemy_slots * ally_width
+        enemy_offset = self.num_agents * ally_width
 
-        enemies = sorted(
-            (
-                u for u in units
-                if int(self._field(u, "ally_team_id")) != own_ally_team
-                and self._is_alive(u)
-            ),
-            key=lambda u: int(self._field(u, "unit_id")),
-        )
-        for enemy in enemies:
-            enemy_id = int(self._field(enemy, "unit_id"))
-            slot = self._enemy_slots.get(enemy_id)
-            if slot is None:
-                if len(self._enemy_slots) >= self.max_enemy_slots:
-                    continue
-                slot = len(self._enemy_slots)
-                self._enemy_slots[enemy_id] = slot
-            start = enemy_offset + slot * self.target_feature_dim
-            share[start:start + self.target_feature_dim] = (
-                self._encode_enemy_absolute(enemy)
+        enemies_by_id = {
+            int(
+                self._field(
+                    enemy,
+                    "unit_id",
+                )
+            ): enemy
+            for enemy in units
+            if (
+                int(
+                    self._field(
+                        enemy,
+                        "ally_team_id",
+                    )
+                )
+                != own_ally_team
+                and self._is_alive(enemy)
+            )
+        }
+
+        for enemy_id, slot in self._enemy_slots.items():
+            if not (
+                0
+                <= slot
+                < self.max_enemy_slots
+            ):
+                raise RuntimeError(
+                    "Invalid stable enemy slot in share observation: "
+                    f"enemy_id={enemy_id}, slot={slot}."
+                )
+
+            enemy = enemies_by_id.get(
+                enemy_id
+            )
+
+            if enemy is None:
+                continue
+
+            start = (
+                enemy_offset
+                + slot
+                * self.target_feature_dim
+            )
+
+            share[
+                start:
+                start + self.target_feature_dim
+            ] = self._encode_enemy_absolute(
+                enemy
             )
 
         intent_offset = enemy_offset + self.max_enemy_slots * self.target_feature_dim
@@ -859,13 +959,94 @@ class RMAPPOObservationAdapter:
 
         return controlled_units
 
-    def _nearest_enemies(
+    def _assign_enemy_slots(
         self,
-        units: list[Any],
-        observing_unit: Any,
-    ) -> list[Any]:
+        units: Sequence[Any],
+        controlled_by_id: Mapping[int, Any],
+    ) -> None:
         """
-        Return nearest living enemies with unit ID as tie-breaker.
+        Assign every observed enemy to a stable episode-local slot.
+
+        Once an enemy unit ID has received a slot, that slot remains
+        reserved until reset_episode() is called. Dead or disappeared
+        enemies therefore leave an empty slot and do not cause the
+        remaining enemies to shift.
+        """
+        reference_unit = next(
+            iter(controlled_by_id.values()),
+            None,
+        )
+
+        if reference_unit is None:
+            return
+
+        own_ally_team_id = int(
+            self._field(
+                reference_unit,
+                "ally_team_id",
+            )
+        )
+
+        enemies = sorted(
+            (
+                unit
+                for unit in units
+                if (
+                    int(
+                        self._field(
+                            unit,
+                            "ally_team_id",
+                        )
+                    )
+                    != own_ally_team_id
+                )
+            ),
+            key=lambda unit: int(
+                self._field(
+                    unit,
+                    "unit_id",
+                )
+            ),
+        )
+
+        for enemy in enemies:
+            enemy_id = int(
+                self._field(
+                    enemy,
+                    "unit_id",
+                )
+            )
+
+            if enemy_id in self._enemy_slots:
+                continue
+
+            if (
+                len(self._enemy_slots)
+                >= self.max_enemy_slots
+            ):
+                logger.warning(
+                    "Cannot assign enemy unit %d to a stable slot: "
+                    "all %d enemy slots are already reserved.",
+                    enemy_id,
+                    self.max_enemy_slots,
+                )
+                continue
+
+            self._enemy_slots[enemy_id] = len(
+                self._enemy_slots
+            )
+
+
+    def _enemies_by_stable_slot(
+        self,
+        units: Sequence[Any],
+        observing_unit: Any,
+    ) -> list[Any | None]:
+        """
+        Return living enemies in their stable episode-local slots.
+
+        The returned list always has max_enemy_slots entries.
+        Dead, missing or unassigned enemies are represented by None.
         """
         ally_team_id = int(
             self._field(
@@ -874,33 +1055,58 @@ class RMAPPOObservationAdapter:
             )
         )
 
-        enemies = [
-            candidate
-            for candidate in units
-            if int(
-                self._field(
-                    candidate,
-                    "ally_team_id",
-                )
-            ) != ally_team_id
-            and self._is_alive(candidate)
+        result: list[Any | None] = [
+            None
+            for _ in range(
+                self.max_enemy_slots
+            )
         ]
 
-        return sorted(
-            enemies,
-            key=lambda candidate: (
-                self._distance_squared(
-                    candidate,
-                    observing_unit,
-                ),
+        for candidate in units:
+            if (
                 int(
                     self._field(
                         candidate,
-                        "unit_id",
+                        "ally_team_id",
                     )
-                ),
-            ),
-        )[:self.max_enemy_slots]
+                )
+                == ally_team_id
+            ):
+                continue
+
+            if not self._is_alive(candidate):
+                continue
+
+            candidate_id = int(
+                self._field(
+                    candidate,
+                    "unit_id",
+                )
+            )
+
+            slot = self._enemy_slots.get(
+                candidate_id
+            )
+
+            if slot is None:
+                continue
+
+            if not (
+                0
+                <= slot
+                < self.max_enemy_slots
+            ):
+                raise RuntimeError(
+                    "Invalid stable enemy slot: "
+                    f"enemy_id={candidate_id}, "
+                    f"slot={slot}, "
+                    f"max_enemy_slots="
+                    f"{self.max_enemy_slots}."
+                )
+
+            result[slot] = candidate
+
+        return result
 
     def _health_fraction(
         self,
@@ -1107,7 +1313,7 @@ class RMAPPOObservationAdapter:
     @property
     def share_obs_dim(self) -> int:
         # [Ally-Slots: self_features + alive] + [Gegner-Slots: absolute Features]
-        ally_part = self.max_enemy_slots * (self.self_feature_dim + 1)
+        ally_part = self.num_agents * (self.self_feature_dim + 1)
         enemy_part = self.max_enemy_slots * self.target_feature_dim
         target_intent_part = self.num_agents * self.command_target_feature_dim
         return ally_part + enemy_part + target_intent_part
