@@ -535,6 +535,43 @@ class RMAPPOObservationAdapter:
                 else None
             )
 
+            logger.debug(
+                "[OBS_AGENT_TARGETS] "
+                "row=%d own_unit_id=%d "
+                "stable_target_ids=%s "
+                "distances=%s nearest_slot=%s",
+                row,
+                unit_id,
+                [
+                    (
+                        int(
+                            self._field(
+                                enemy,
+                                "unit_id",
+                            )
+                        )
+                        if enemy is not None
+                        else None
+                    )
+                    for enemy in enemies_by_slot
+                ],
+                [
+                    (
+                        round(
+                            self._scaled_distance(
+                                enemy,
+                                controlled_unit,
+                            ),
+                            6,
+                        )
+                        if enemy is not None
+                        else None
+                    )
+                    for enemy in enemies_by_slot
+                ],
+                nearest_enemy_slot,
+            )
+
             # Stabile Identität der Gegnerslots. Diese Liste enthält
             # auch die ID eines inzwischen getöteten Gegners.
             enemy_ids_by_slot: list[int | None] = [
@@ -649,6 +686,21 @@ class RMAPPOObservationAdapter:
                             enemy_slot,
                         ] = False
 
+            logger.debug(
+                "[OBS_MASKS] "
+                "row=%d own_unit_id=%d "
+                "current_target_id=%d "
+                "target_ids=%s "
+                "alive_mask=%s "
+                "selectable_mask=%s",
+                row,
+                unit_id,
+                current_target_id,
+                target_ids[row].tolist(),
+                target_mask[row].tolist(),
+                target_selectable_mask[row].tolist(),
+            )
+            
             ally_start = (
                 self.self_feature_dim
                 + self.max_enemy_slots
@@ -760,6 +812,30 @@ class RMAPPOObservationAdapter:
             ~has_selectable_target,
             SET_TARGET_ACTION_INDEX,
         ] = 0.0
+
+        for row in range(
+            self.num_agents
+        ):
+            logger.debug(
+                "[OBS_FINAL] "
+                "row=%d own_unit_id=%d "
+                "active=%s available_actions=%s "
+                "target_ids=%s alive_mask=%s "
+                "selectable_mask=%s obs=%s",
+                row,
+                int(own_unit_ids[row]),
+                bool(active_mask[row, 0]),
+                available_actions[row].tolist(),
+                target_ids[row].tolist(),
+                target_mask[row].tolist(),
+                target_selectable_mask[row].tolist(),
+                (
+                    np.round(
+                        obs[row],
+                        5,
+                    ).tolist()
+                ),
+            )
 
         return PreparedStep(
             obs=obs,

@@ -1,12 +1,13 @@
 from dataclasses import dataclass
-from logging import config
 from typing import Any, Dict, Optional, List, Iterable
 from src.environment.episode_outcome import EpisodeOutcome
 from src.environment.unit_data_memory import UnitMemory
 import bar_ai
+import logging
 
 import numpy as np
 
+logger = logging.getLogger(__name__)
 @dataclass
 class RewardConfig:
     damage_enemy_coef: float = 0.02
@@ -93,11 +94,32 @@ class RewardCalculator:
         own_deaths = max(0, self.prev_own_alive_count - own_alive_count)
 
         config = self.config
+
+        enemy_damage_reward = (
+            config.damage_enemy_coef
+            * enemy_damage_done
+        )
+
+        own_damage_penalty = (
+            config.damage_own_coef
+            * own_damage_taken
+        )
+
+        enemy_kill_reward = (
+            config.enemy_kill
+            * enemy_kills
+        )
+
+        own_death_penalty = (
+            config.own_death
+            * own_deaths
+        )
+
         reward = (
-            config.damage_enemy_coef * enemy_damage_done
-            - config.damage_own_coef * own_damage_taken
-            + config.enemy_kill * enemy_kills
-            - config.own_death * own_deaths
+            enemy_damage_reward
+            - own_damage_penalty
+            + enemy_kill_reward
+            - own_death_penalty
         )
 
         # Determine episode outcome reward
@@ -133,6 +155,78 @@ class RewardCalculator:
             raw_reward=raw_reward,
             clipped_reward=clipped_reward,
         )
+
+
+        reconstructed_reward = (
+            enemy_damage_reward
+            - own_damage_penalty
+            + enemy_kill_reward
+            - own_death_penalty
+            + win_bonus
+            - loss_penalty
+            - config.time_penalty
+        )
+
+        logger.debug(
+            "[REWARD] "
+            "own_health=%.6f "
+            "enemy_health=%.6f "
+            "own_alive=%d "
+            "enemy_alive=%d | "
+            "enemy_damage=%.6f * %.6f = +%.6f | "
+            "own_damage=%.6f * %.6f = -%.6f | "
+            "enemy_kills=%d * %.6f = +%.6f | "
+            "own_deaths=%d * %.6f = -%.6f | "
+            "win_bonus=+%.6f "
+            "loss_penalty=-%.6f "
+            "time_penalty=-%.6f | "
+            "reconstructed=%.6f "
+            "raw=%.6f "
+            "clipped=%.6f "
+            "terminated=%s "
+            "truncated=%s "
+            "outcome=%s",
+            own_health_sum,
+            enemy_health_sum,
+            own_alive_count,
+            enemy_alive_count,
+
+            enemy_damage_done,
+            config.damage_enemy_coef,
+            enemy_damage_reward,
+
+            own_damage_taken,
+            config.damage_own_coef,
+            own_damage_penalty,
+
+            enemy_kills,
+            config.enemy_kill,
+            enemy_kill_reward,
+
+            own_deaths,
+            config.own_death,
+            own_death_penalty,
+
+            win_bonus,
+            loss_penalty,
+            config.time_penalty,
+
+            reconstructed_reward,
+            raw_reward,
+            clipped_reward,
+
+            terminated,
+            truncated,
+            (
+                outcome.value
+                if isinstance(
+                    outcome,
+                    EpisodeOutcome,
+                )
+                else str(outcome)
+            ),
+        )
+
         return clipped_reward
 
     def _get_team_stats(
