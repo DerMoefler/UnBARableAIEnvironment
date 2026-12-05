@@ -1,7 +1,61 @@
+import logging
+import time
+
 import numpy as np
 import torch
 import torch.nn as nn
 from .utils import ValueNorm, check, get_grad_norm, huber_loss, mse_loss
+
+logger = logging.getLogger(__name__)
+
+
+class _PPODataset:
+    """
+    All PPO samples of one update, assembled once and shared by every epoch.
+
+    The fields are either NumPy arrays in host memory or torch tensors that
+    already live on the training device (``on_device``). In both cases a
+    minibatch is a single gather of the selected rows; nothing is copied
+    again between epochs.
+    """
+
+    def __init__(self, fields, num_samples, device, on_device):
+        self.fields = fields
+        self.num_samples = int(num_samples)
+        self.device = device
+        self.on_device = bool(on_device)
+
+    def minibatches(self, num_mini_batch):
+        if num_mini_batch > self.num_samples:
+            raise ValueError(
+                "num_mini_batch cannot exceed the total "
+                "number of combined PPO samples: "
+                f"num_mini_batch={num_mini_batch}, "
+                f"total_samples={self.num_samples}."
+            )
+
+        permutation = np.random.permutation(self.num_samples)
+
+        for batch_indices in np.array_split(permutation, num_mini_batch):
+            if batch_indices.size == 0:
+                continue
+
+            # The row order inside a minibatch does not matter (all losses
+            # are means over the batch), but sorted indices make the gather
+            # read memory sequentially, which is noticeably faster.
+            batch_indices = np.sort(batch_indices)
+
+            if self.on_device:
+                index_tensor = torch.from_numpy(batch_indices).to(self.device)
+                yield tuple(
+                    None if field is None else field.index_select(0, index_tensor)
+                    for field in self.fields
+                )
+            else:
+                yield tuple(
+                    None if field is None else field[batch_indices]
+                    for field in self.fields
+                )
 
 
 class R_MAPPO:
@@ -20,6 +74,15 @@ class R_MAPPO:
         self.entropy_coef = args.entropy_coef
         self.max_grad_norm = args.max_grad_norm
         self.huber_delta = args.huber_delta
+
+        # Optional PPO data placement settings (defaults need no TrainerArgs change).
+        #   ppo_data_on_device: keep the whole update dataset on the GPU
+        #   ppo_data_gpu_reserve_gb: GPU memory that must stay free for activations
+        self.ppo_data_on_device = bool(getattr(args, "ppo_data_on_device", True))
+        self.ppo_data_gpu_reserve_gb = float(
+            getattr(args, "ppo_data_gpu_reserve_gb", 3.0)
+        )
+        self.last_train_timing = {}
 
         self._use_recurrent_policy = args.use_recurrent_policy
         self._use_naive_recurrent = args.use_naive_recurrent_policy
@@ -311,32 +374,72 @@ class R_MAPPO:
                 * attack_actions_flat
             ).sum() / attack_count.clamp_min(1.0)
 
-        value_active_masks_batch = active_masks_batch
+        if self._use_policy_active_masks:
+            active_agent_count = (
+                active_masks_batch.sum()
+                .clamp_min(1.0)
+            )
 
+            dist_entropy = (
+                joint_entropy
+                * active_masks_batch
+            ).sum() / active_agent_count
+
+            mean_action_entropy = (
+                action_entropy
+                * active_masks_batch
+            ).sum() / active_agent_count
+
+            mean_target_entropy = (
+                target_entropy
+                * active_masks_batch
+            ).sum() / active_agent_count
+
+            attack_actions = (
+                actions_batch[..., 0]
+                == self.policy.attack_action_index
+            )
+
+            attack_actions = check(
+                attack_actions
+            ).to(
+                device=self.device,
+                dtype=torch.float32,
+            )
+
+            active_attacks = (
+                attack_actions
+                * active_masks_batch.squeeze(-1)
+            )
+
+            attack_fraction = (
+                active_attacks.sum()
+                / active_agent_count
+            )
+        else:
+            dist_entropy = joint_entropy.mean()
+            mean_action_entropy = action_entropy.mean()
+            mean_target_entropy = target_entropy.mean()
+
+            attack_actions = (
+                check(actions_batch)[..., 0]
+                == self.policy.attack_action_index
+            ).to(
+                device=self.device,
+                dtype=torch.float32,
+            )
+
+            attack_fraction = attack_actions.mean()
+
+        value_active_masks_batch = active_masks_batch
         if return_batch.ndim == values.ndim + 1:
             agent_masks = active_masks_batch
-
-            active_agent_count = (
-                agent_masks.sum(dim=-2)
-            )
-
-            safe_active_agent_count = (
+            active_agent_count = agent_masks.sum(dim=-2)
+            value_preds_batch = value_preds_batch.mean(dim=-2)
+            return_batch = (return_batch * agent_masks).sum(dim=-2) / (
                 active_agent_count.clamp_min(1.0)
             )
-
-            value_preds_batch = (
-                value_preds_batch
-                * agent_masks
-            ).sum(dim=-2) / safe_active_agent_count
-
-            return_batch = (
-                return_batch
-                * agent_masks
-            ).sum(dim=-2) / safe_active_agent_count
-
-            value_active_masks_batch = (
-                active_agent_count > 0
-            ).to(
+            value_active_masks_batch = (active_agent_count > 0).to(
                 dtype=values.dtype
             )
 
@@ -396,19 +499,7 @@ class R_MAPPO:
 
         if update_actor and has_active_agents:
             self.policy.actor_optimizer.step()
-        if (
-            values.shape != value_preds_batch.shape
-            or values.shape != return_batch.shape
-            or values.shape != value_active_masks_batch.shape
-        ):
-            raise ValueError(
-                "Critic-loss shape mismatch: "
-                f"values={tuple(values.shape)}, "
-                f"value_preds={tuple(value_preds_batch.shape)}, "
-                f"returns={tuple(return_batch.shape)}, "
-                f"value_masks={tuple(value_active_masks_batch.shape)}"
-            )
-        
+
         value_loss = self.cal_value_loss(
             values, value_preds_batch, return_batch, value_active_masks_batch
         )
@@ -600,17 +691,32 @@ class R_MAPPO:
 
         num_updates = 0
 
+        # Running sums stay on the device: calling .item() ten times per
+        # minibatch forces a GPU synchronisation each time.
+        metric_sums = {}
+
+        def accumulate(key, value):
+            if not torch.is_tensor(value):
+                value = torch.tensor(float(value), device=self.device)
+            value = value.detach().to(dtype=torch.float32).reshape(())
+            metric_sums[key] = metric_sums.get(key, 0.0) + value
+
+        prepare_started = time.perf_counter()
+
+        dataset = self._build_ppo_dataset(
+            buffers,
+            normalized_advantages,
+        )
+
+        self._synchronize_device()
+        optimize_started = time.perf_counter()
+
         for _ in range(
             self.ppo_epoch
         ):
-            data_generator = (
-                self._combined_feed_forward_generator(
-                    buffers,
-                    normalized_advantages,
-                )
-            )
-
-            for sample in data_generator:
+            for sample in dataset.minibatches(
+                self.num_mini_batch
+            ):
                 (
                     value_loss,
                     critic_grad_norm,
@@ -627,67 +733,35 @@ class R_MAPPO:
                     update_actor,
                 )
 
-                train_info[
-                    "value_loss"
-                ] += float(
-                    value_loss.item()
-                )
-
-                train_info[
-                    "policy_loss"
-                ] += float(
-                    policy_loss.item()
-                )
-
-                train_info[
-                    "dist_entropy"
-                ] += float(
-                    dist_entropy.item()
-                )
-
-                train_info[
-                    "actor_grad_norm"
-                ] += float(
-                    actor_grad_norm
-                )
-
-                train_info[
-                    "critic_grad_norm"
-                ] += float(
-                    critic_grad_norm
-                )
-
-                train_info[
-                    "ratio"
-                ] += float(
-                    imp_weights.mean().item()
-                )
-
-                train_info[
-                    "action_entropy"
-                ] += float(
-                    action_entropy.item()
-                )
-
-                train_info[
-                    "target_entropy"
-                ] += float(
-                    target_entropy.item()
-                )
-
-                train_info[
-                    "target_entropy_on_attack"
-                ] += float(
-                    target_entropy_on_attack.item()
-                )
-
-                train_info[
-                    "attack_fraction"
-                ] += float(
-                    attack_fraction.item()
-                )
+                accumulate("value_loss", value_loss)
+                accumulate("policy_loss", policy_loss)
+                accumulate("dist_entropy", dist_entropy)
+                accumulate("actor_grad_norm", actor_grad_norm)
+                accumulate("critic_grad_norm", critic_grad_norm)
+                accumulate("ratio", imp_weights.mean())
+                accumulate("action_entropy", action_entropy)
+                accumulate("target_entropy", target_entropy)
+                accumulate("target_entropy_on_attack", target_entropy_on_attack)
+                accumulate("attack_fraction", attack_fraction)
 
                 num_updates += 1
+
+        self._synchronize_device()
+        finished = time.perf_counter()
+
+        for key, total in metric_sums.items():
+            train_info[key] = float(total.item() if torch.is_tensor(total) else total)
+
+        self.last_train_timing = {
+            "samples": dataset.num_samples,
+            "dataset_gb": getattr(dataset, "nbytes", 0) / 1024**3,
+            "on_device": dataset.on_device,
+            "prepare_s": optimize_started - prepare_started,
+            "optimize_s": finished - optimize_started,
+            "minibatch_updates": num_updates,
+        }
+
+        del dataset
 
         if num_updates <= 0:
             raise RuntimeError(
@@ -739,25 +813,11 @@ class R_MAPPO:
             self._use_popart
             or self._use_valuenorm
         ):
-            value_preds = torch.as_tensor(
-                buffer.value_preds[:valid_steps],
-                dtype=torch.float32,
-                device=self.device,
-            )
-
-            with torch.no_grad():
-                value_preds = (
-                    self.value_normalizer.denormalize(
-                        value_preds
-                    )
-                    .detach()
-                    .cpu()
-                    .numpy()
-                )
-
             advantages = (
                 buffer.returns[:valid_steps]
-                - value_preds
+                - self.value_normalizer.denormalize(
+                    buffer.value_preds[:valid_steps]
+                )
             )
         else:
             advantages = (
@@ -770,16 +830,17 @@ class R_MAPPO:
             dtype=np.float32,
         )
 
-    @staticmethod
-    def _concatenate_samples(
-        samples: list[tuple],
-    ) -> tuple:
-        """
-        Concatenate complete flattened PPO samples from multiple buffers.
+    def _synchronize_device(self):
+        device = torch.device(self.device)
 
-        Every non-None field is concatenated along the sample dimension.
-        Optional target fields must either be present in every sample or
-        absent from every sample.
+        if device.type == "cuda":
+            torch.cuda.synchronize(device)
+
+    @staticmethod
+    def _field_layout(samples):
+        """
+        Validate that all buffer samples have the same fields and return, per
+        field, ``None`` (absent everywhere) or ``(tail_shape, numpy_dtype)``.
         """
         if not samples:
             raise ValueError(
@@ -797,7 +858,7 @@ class R_MAPPO:
                 "number of fields."
             )
 
-        combined_fields = []
+        layout = []
 
         for field_index in range(sample_length):
             field_values = [
@@ -811,7 +872,7 @@ class R_MAPPO:
             )
 
             if none_count == len(field_values):
-                combined_fields.append(None)
+                layout.append(None)
                 continue
 
             if none_count != 0:
@@ -839,65 +900,140 @@ class R_MAPPO:
                         f"actual={array.shape[1:]}."
                     )
 
+            layout.append(
+                (
+                    reference_shape,
+                    arrays[0].dtype,
+                )
+            )
+
+        return layout
+
+    @staticmethod
+    def _concatenate_samples(
+        samples: list[tuple],
+    ) -> tuple:
+        """
+        Concatenate complete flattened PPO samples from multiple buffers
+        into host arrays (one copy per field).
+        """
+        layout = R_MAPPO._field_layout(samples)
+
+        combined_fields = []
+
+        for field_index, field_layout in enumerate(layout):
+            if field_layout is None:
+                combined_fields.append(None)
+                continue
+
             combined_fields.append(
                 np.concatenate(
-                    arrays,
+                    [
+                        np.asarray(sample[field_index])
+                        for sample in samples
+                    ],
                     axis=0,
                 )
             )
 
         return tuple(combined_fields)
 
-    def _combined_feed_forward_generator(
+    def _device_has_room_for(self, nbytes):
+        """
+        True if ``nbytes`` fit on the CUDA device while leaving
+        ``ppo_data_gpu_reserve_gb`` free for activations and gradients.
+        """
+        device = torch.device(self.device)
+
+        if device.type != "cuda" or not self.ppo_data_on_device:
+            return False
+
+        free_bytes, _ = torch.cuda.mem_get_info(device)
+
+        # Blocks cached by PyTorch's allocator are reusable even though the
+        # driver reports them as used.
+        free_bytes += max(
+            0,
+            torch.cuda.memory_reserved(device)
+            - torch.cuda.memory_allocated(device),
+        )
+
+        reserve_bytes = int(self.ppo_data_gpu_reserve_gb * 1024**3)
+
+        return nbytes + reserve_bytes <= free_bytes
+
+    def _upload_samples(self, samples, layout, total_samples):
+        """
+        Copy every buffer's flattened fields straight into preallocated device
+        tensors (no intermediate host copy).
+        """
+        device = torch.device(self.device)
+        fields = []
+
+        try:
+            for field_index, field_layout in enumerate(layout):
+                if field_layout is None:
+                    fields.append(None)
+                    continue
+
+                tail_shape, _ = field_layout
+                first = torch.from_numpy(
+                    np.ascontiguousarray(samples[0][field_index])
+                )
+                destination = torch.empty(
+                    (total_samples, *tail_shape),
+                    dtype=first.dtype,
+                    device=device,
+                )
+
+                offset = 0
+
+                for sample in samples:
+                    source = torch.from_numpy(
+                        np.ascontiguousarray(sample[field_index])
+                    )
+                    destination[offset:offset + source.shape[0]].copy_(source)
+                    offset += source.shape[0]
+
+                fields.append(destination)
+        except BaseException:
+            del fields
+            torch.cuda.empty_cache()
+            raise
+
+        return tuple(fields)
+
+    def _build_ppo_dataset(
         self,
         buffers,
         advantages_by_buffer,
     ):
         """
-        Flatten all team buffers, combine their samples and generate
-        globally shuffled PPO mini-batches.
+        Assemble the PPO samples of all buffers exactly once per update.
+
+        When the CUDA device has room, the whole dataset is placed on the
+        device and minibatches are gathered there. Otherwise (CPU, MPS, not
+        enough free GPU memory, or an out-of-memory error while uploading) the
+        dataset stays in host memory as one contiguous copy.
         """
-        complete_samples = []
-
-        for buffer, advantages in zip(
-            buffers,
-            advantages_by_buffer,
-        ):
-            # Ein Mini-Batch liefert hier den vollständigen
-            # abgeflachten Inhalt dieses Buffers.
-            generator = buffer.feed_forward_generator(
-                advantages,
-                num_mini_batch=1,
+        samples = [
+            buffer.flat_fields(advantages)
+            for buffer, advantages in zip(
+                buffers,
+                advantages_by_buffer,
             )
+        ]
 
-            try:
-                complete_sample = next(
-                    generator
-                )
-            except StopIteration as exc:
-                raise RuntimeError(
-                    "Replay buffer produced no PPO samples."
-                ) from exc
+        layout = self._field_layout(samples)
 
-            complete_samples.append(
-                complete_sample
-            )
-
-        combined_sample = (
-            self._concatenate_samples(
-                complete_samples
-            )
-        )
-
-        first_field = combined_sample[0]
-
-        if first_field is None:
+        if layout[0] is None:
             raise RuntimeError(
                 "Combined PPO sample has no observations."
             )
 
-        total_samples = int(
-            np.asarray(first_field).shape[0]
+        total_samples = sum(
+            int(np.asarray(sample[0]).shape[0])
+            for sample in samples
         )
 
         if total_samples <= 0:
@@ -905,34 +1041,57 @@ class R_MAPPO:
                 "Combined PPO sample is empty."
             )
 
-        if self.num_mini_batch > total_samples:
-            raise ValueError(
-                "num_mini_batch cannot exceed the total "
-                "number of combined PPO samples: "
-                f"num_mini_batch={self.num_mini_batch}, "
-                f"total_samples={total_samples}."
-            )
-
-        permutation = np.random.permutation(
-            total_samples
+        nbytes = sum(
+            int(np.asarray(sample[index]).nbytes)
+            for sample in samples
+            for index, field_layout in enumerate(layout)
+            if field_layout is not None
         )
 
-        mini_batches = np.array_split(
-            permutation,
-            self.num_mini_batch,
+        if self._device_has_room_for(nbytes):
+            try:
+                fields = self._upload_samples(
+                    samples,
+                    layout,
+                    total_samples,
+                )
+                dataset = _PPODataset(
+                    fields,
+                    total_samples,
+                    torch.device(self.device),
+                    on_device=True,
+                )
+                dataset.nbytes = nbytes
+                return dataset
+            except RuntimeError as error:
+                logger.warning(
+                    "Could not place the PPO dataset (%.2f GB) on the GPU "
+                    "(%s). Falling back to host memory.",
+                    nbytes / 1024**3,
+                    error,
+                )
+
+        dataset = _PPODataset(
+            self._concatenate_samples(samples),
+            total_samples,
+            torch.device(self.device),
+            on_device=False,
+        )
+        dataset.nbytes = nbytes
+        return dataset
+
+    def _combined_feed_forward_generator(
+        self,
+        buffers,
+        advantages_by_buffer,
+    ):
+        """
+        One epoch of globally shuffled minibatches (kept for callers that
+        iterate manually; ``train_multiple`` builds the dataset once instead).
+        """
+        dataset = self._build_ppo_dataset(
+            buffers,
+            advantages_by_buffer,
         )
 
-        for batch_indices in mini_batches:
-            if batch_indices.size == 0:
-                continue
-
-            mini_batch = tuple(
-                None
-                if field is None
-                else np.asarray(field)[
-                    batch_indices
-                ]
-                for field in combined_sample
-            )
-
-            yield mini_batch
+        yield from dataset.minibatches(self.num_mini_batch)

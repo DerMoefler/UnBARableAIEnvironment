@@ -943,23 +943,23 @@ class RolloutBuffer:
     # Feed-forward generator
     # -----------------------------------------------------------
 
-    def feed_forward_generator(
+    def flat_fields(
         self,
         advantages: Any,
-        num_mini_batch: int,
-    ) -> Iterator[tuple[Any, ...]]:
+    ) -> tuple[Any, ...]:
+        """
+        Return every PPO field of this buffer flattened to
+        ``[step * num_agents, ...]``.
+
+        The arrays are views into the buffer wherever NumPy allows it
+        (nothing is copied), so callers must not modify them. The field
+        order is the one ``feed_forward_generator`` yields.
+        """
         if self.step <= 0:
             raise RuntimeError(
                 "Cannot train from an empty "
                 "RolloutBuffer."
             )
-
-        num_mini_batch = (
-            self._positive_integer(
-                num_mini_batch,
-                name="num_mini_batch",
-            )
-        )
 
         advantages_array = np.asarray(
             advantages,
@@ -1001,19 +1001,6 @@ class RolloutBuffer:
             self.step
             * self.num_agents
         )
-
-        if (
-            num_mini_batch
-            > total_samples
-        ):
-            raise ValueError(
-                "num_mini_batch cannot exceed "
-                "the sample count: "
-                f"num_mini_batch="
-                f"{num_mini_batch}, "
-                f"total_samples="
-                f"{total_samples}."
-            )
 
         fields = (
             self._flatten(
@@ -1069,6 +1056,48 @@ class RolloutBuffer:
                     self.candidate_target_mask
                 )
             ),
+        )
+
+        return fields
+
+    def feed_forward_generator(
+        self,
+        advantages: Any,
+        num_mini_batch: int,
+    ) -> Iterator[tuple[Any, ...]]:
+        if self.step <= 0:
+            raise RuntimeError(
+                "Cannot train from an empty "
+                "RolloutBuffer."
+            )
+
+        num_mini_batch = (
+            self._positive_integer(
+                num_mini_batch,
+                name="num_mini_batch",
+            )
+        )
+
+        total_samples = (
+            self.step
+            * self.num_agents
+        )
+
+        if (
+            num_mini_batch
+            > total_samples
+        ):
+            raise ValueError(
+                "num_mini_batch cannot exceed "
+                "the sample count: "
+                f"num_mini_batch="
+                f"{num_mini_batch}, "
+                f"total_samples="
+                f"{total_samples}."
+            )
+
+        fields = self.flat_fields(
+            advantages
         )
 
         permutation = (

@@ -1651,6 +1651,13 @@ def main(
         trainer_args = TrainerArgs()
         trainer_args.num_mini_batch = int(training_config["mini_batch"])
         trainer_args.ppo_epoch = int(training_config.get("ppo_epoch", 5))
+        # Optional: keep the whole PPO dataset on the GPU while updating.
+        trainer_args.ppo_data_on_device = bool(
+            training_config.get("ppo_data_on_device", True)
+        )
+        trainer_args.ppo_data_gpu_reserve_gb = float(
+            training_config.get("ppo_data_gpu_reserve_gb", 3.0)
+        )
 
         trainer = R_MAPPO(
             trainer_args,
@@ -1792,6 +1799,20 @@ def main(
 
                 if device.type == "cuda":
                     torch.cuda.synchronize(device)
+
+                ppo_timing = getattr(trainer, "last_train_timing", None) or {}
+
+                if ppo_timing:
+                    logger.info(
+                        "PPO timing: samples=%d dataset=%.2f GB on_gpu=%s "
+                        "prepare=%.1f s optimize=%.1f s minibatch_updates=%d",
+                        ppo_timing["samples"],
+                        ppo_timing["dataset_gb"],
+                        ppo_timing["on_device"],
+                        ppo_timing["prepare_s"],
+                        ppo_timing["optimize_s"],
+                        ppo_timing["minibatch_updates"],
+                    )
 
                 logger.info(
                     "Completed PPO update: "

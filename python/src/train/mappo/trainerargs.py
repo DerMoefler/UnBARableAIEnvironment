@@ -42,12 +42,16 @@ class TrainerArgs:
         self.max_grad_norm = 0.5
         self.huber_delta = 10.0
 
-        self.use_recurrent_policy = False #not implemented yet
-        self.use_naive_recurrent_policy = False #not implemented yet
+        # PPO data placement: keep the update dataset on the GPU when it fits.
+        self.ppo_data_on_device = True
+        self.ppo_data_gpu_reserve_gb = 3.0
+
+        self.use_recurrent_policy = False
+        self.use_naive_recurrent_policy = False
         self.use_max_grad_norm = True
         self.use_clipped_value_loss = False
-        self.use_huber_loss = True
-        self.use_popart = False #not implemented yet
-        self.use_valuenorm = True
+        self.use_huber_loss = False
+        self.use_popart = False
+        self.use_valuenorm = False
         self.use_value_active_masks = True
         self.use_policy_active_masks = True
