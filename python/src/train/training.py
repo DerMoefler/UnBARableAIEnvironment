@@ -11,6 +11,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
+import os
+
+# Must be set before CUDA is initialised: expandable segments avoid the
+# fragmentation of the caching allocator when the PPO update size varies.
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
 import numpy as np
 import torch
 
@@ -1665,6 +1671,10 @@ def main(
             episodes_per_update,
         )
 
+        # Drop the reference to the first environment of the initial pool so
+        # the engine session of a replaced pool can be garbage collected.
+        environment = None
+
         trainer_args = TrainerArgs()
         trainer_args.num_mini_batch = int(training_config["mini_batch"])
         trainer_args.ppo_epoch = int(training_config.get("ppo_epoch", 5))
@@ -1674,6 +1684,12 @@ def main(
         )
         trainer_args.ppo_data_gpu_reserve_gb = float(
             training_config.get("ppo_data_gpu_reserve_gb", 3.0)
+        )
+        # Optional: upper bound for the samples of one PPO minibatch. Raises
+        # the number of minibatches for large updates (peak GPU memory of the
+        # update scales with the minibatch size). 0 = off.
+        trainer_args.max_minibatch_samples = int(
+            training_config.get("max_minibatch_samples", 0)
         )
 
         trainer = R_MAPPO(
@@ -1692,6 +1708,19 @@ def main(
 
         env_failure_streak = [0] * number_of_environments
         episode = start_episode
+
+        # Optional periodic engine restart: every N rounds (episodes) all
+        # engines are replaced by fresh ones. 0 = off.
+        restart_every_episodes = int(
+            training_config.get("restart_environments_every_episodes", 0)
+        )
+
+        if restart_every_episodes < 0:
+            raise ValueError(
+                "restart_environments_every_episodes must be >= 0."
+            )
+
+        episodes_since_restart = [0] * number_of_environments
 
         # ---------------------------------------------------------------
         # Episode loop: one round = one game in every environment
@@ -1830,6 +1859,18 @@ def main(
                         ppo_timing["optimize_s"],
                         ppo_timing["minibatch_updates"],
                     )
+
+                    if "reserved_gb" in ppo_timing:
+                        logger.info(
+                            "PPO GPU memory: peak_allocated=%.2f GB "
+                            "after_update_allocated=%.2f GB reserved=%.2f GB "
+                            "minibatches=%d oom_retries=%d",
+                            ppo_timing["peak_allocated_gb"],
+                            ppo_timing["allocated_gb"],
+                            ppo_timing["reserved_gb"],
+                            ppo_timing["mini_batches"],
+                            ppo_timing["oom_retries"],
+                        )
 
                 logger.info(
                     "Completed PPO update: "
@@ -1978,6 +2019,30 @@ def main(
                     experiment_directory=paths.experiment_directory,
                 )
                 env_failure_streak = [0] * len(pool.environments)
+                episodes_since_restart = [0] * len(pool.environments)
+            elif restart_every_episodes > 0 and not is_last_episode:
+                restarted_indices = []
+
+                for index in range(len(pool.environments)):
+                    if index in failures:
+                        # Already replaced by the failure handling above.
+                        episodes_since_restart[index] = 0
+                        continue
+
+                    episodes_since_restart[index] += 1
+
+                    if episodes_since_restart[index] >= restart_every_episodes:
+                        pool.restart_environment(index)
+                        episodes_since_restart[index] = 0
+                        restarted_indices.append(index)
+
+                if restarted_indices:
+                    logger.info(
+                        "Periodic restart: replaced the engines of "
+                        "environment(s) %s after %d episodes.",
+                        restarted_indices,
+                        restart_every_episodes,
+                    )
 
         # ---------------------------------------------------------------
         # Final checkpoint

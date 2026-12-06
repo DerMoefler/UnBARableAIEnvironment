@@ -45,6 +45,7 @@ class TrainerArgs:
         # PPO data placement: keep the update dataset on the GPU when it fits.
         self.ppo_data_on_device = True
         self.ppo_data_gpu_reserve_gb = 3.0
+        self.max_minibatch_samples = 0
 
         self.use_recurrent_policy = False
         self.use_naive_recurrent_policy = False

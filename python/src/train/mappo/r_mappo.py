@@ -1,3 +1,4 @@
+import gc
 import logging
 import time
 
@@ -24,6 +25,17 @@ class _PPODataset:
         self.num_samples = int(num_samples)
         self.device = device
         self.on_device = bool(on_device)
+
+    def to_host(self):
+        """Move an on-device dataset to host memory (frees the GPU copy)."""
+        if not self.on_device:
+            return
+
+        self.fields = tuple(
+            None if field is None else field.cpu().numpy()
+            for field in self.fields
+        )
+        self.on_device = False
 
     def minibatches(self, num_mini_batch):
         if num_mini_batch > self.num_samples:
@@ -81,6 +93,12 @@ class R_MAPPO:
         self.ppo_data_on_device = bool(getattr(args, "ppo_data_on_device", True))
         self.ppo_data_gpu_reserve_gb = float(
             getattr(args, "ppo_data_gpu_reserve_gb", 3.0)
+        )
+        # Upper bound for the number of samples in one PPO minibatch
+        # (0 = off). The number of minibatches is raised when an update is
+        # larger than num_mini_batch * max_minibatch_samples.
+        self.max_minibatch_samples = int(
+            getattr(args, "max_minibatch_samples", 0) or 0
         )
         self.last_train_timing = {}
 
@@ -711,40 +729,93 @@ class R_MAPPO:
         self._synchronize_device()
         optimize_started = time.perf_counter()
 
-        for _ in range(
-            self.ppo_epoch
-        ):
-            for sample in dataset.minibatches(
-                self.num_mini_batch
-            ):
-                (
-                    value_loss,
-                    critic_grad_norm,
-                    policy_loss,
-                    dist_entropy,
-                    action_entropy,
-                    target_entropy,
-                    target_entropy_on_attack,
-                    attack_fraction,
-                    actor_grad_norm,
-                    imp_weights,
-                ) = self.ppo_update(
-                    sample,
-                    update_actor,
+        effective_mini_batch = self._effective_mini_batch(
+            dataset.num_samples
+        )
+        oom_retries = 0
+        max_oom_retries = 3
+
+        if torch.device(self.device).type == "cuda":
+            torch.cuda.reset_peak_memory_stats(self.device)
+
+        while True:
+            metric_sums.clear()
+            num_updates = 0
+            out_of_memory = False
+
+            try:
+                for _ in range(
+                    self.ppo_epoch
+                ):
+                    for sample in dataset.minibatches(
+                        effective_mini_batch
+                    ):
+                        (
+                            value_loss,
+                            critic_grad_norm,
+                            policy_loss,
+                            dist_entropy,
+                            action_entropy,
+                            target_entropy,
+                            target_entropy_on_attack,
+                            attack_fraction,
+                            actor_grad_norm,
+                            imp_weights,
+                        ) = self.ppo_update(
+                            sample,
+                            update_actor,
+                        )
+
+                        accumulate("value_loss", value_loss)
+                        accumulate("policy_loss", policy_loss)
+                        accumulate("dist_entropy", dist_entropy)
+                        accumulate("actor_grad_norm", actor_grad_norm)
+                        accumulate("critic_grad_norm", critic_grad_norm)
+                        accumulate("ratio", imp_weights.mean())
+                        accumulate("action_entropy", action_entropy)
+                        accumulate("target_entropy", target_entropy)
+                        accumulate("target_entropy_on_attack", target_entropy_on_attack)
+                        accumulate("attack_fraction", attack_fraction)
+
+                        num_updates += 1
+
+                break
+            except Exception as error:
+                if (
+                    not self._is_cuda_oom(error)
+                    or oom_retries >= max_oom_retries
+                ):
+                    raise
+
+                out_of_memory = True
+
+            # Leave the except block first so the traceback (which holds the
+            # minibatch tensors) is released before memory is cleaned up.
+            if out_of_memory:
+                sample = None
+                oom_retries += 1
+                self._release_cuda_memory()
+
+                if dataset.on_device:
+                    dataset.to_host()
+                    action = "moved the PPO dataset to host memory"
+                else:
+                    effective_mini_batch = min(
+                        effective_mini_batch * 2,
+                        dataset.num_samples,
+                    )
+                    action = (
+                        "doubled the number of minibatches to "
+                        f"{effective_mini_batch}"
+                    )
+
+                logger.warning(
+                    "CUDA out of memory during the PPO update "
+                    "(retry %d/%d): %s and repeating the update.",
+                    oom_retries,
+                    max_oom_retries,
+                    action,
                 )
-
-                accumulate("value_loss", value_loss)
-                accumulate("policy_loss", policy_loss)
-                accumulate("dist_entropy", dist_entropy)
-                accumulate("actor_grad_norm", actor_grad_norm)
-                accumulate("critic_grad_norm", critic_grad_norm)
-                accumulate("ratio", imp_weights.mean())
-                accumulate("action_entropy", action_entropy)
-                accumulate("target_entropy", target_entropy)
-                accumulate("target_entropy_on_attack", target_entropy_on_attack)
-                accumulate("attack_fraction", attack_fraction)
-
-                num_updates += 1
 
         self._synchronize_device()
         finished = time.perf_counter()
@@ -759,9 +830,26 @@ class R_MAPPO:
             "prepare_s": optimize_started - prepare_started,
             "optimize_s": finished - optimize_started,
             "minibatch_updates": num_updates,
+            "mini_batches": effective_mini_batch,
+            "oom_retries": oom_retries,
         }
 
+        if torch.device(self.device).type == "cuda":
+            self.last_train_timing["peak_allocated_gb"] = (
+                torch.cuda.max_memory_allocated(self.device) / 1024**3
+            )
+
         del dataset
+        sample = None
+        self._release_cuda_memory()
+
+        if torch.device(self.device).type == "cuda":
+            self.last_train_timing["reserved_gb"] = (
+                torch.cuda.memory_reserved(self.device) / 1024**3
+            )
+            self.last_train_timing["allocated_gb"] = (
+                torch.cuda.memory_allocated(self.device) / 1024**3
+            )
 
         if num_updates <= 0:
             raise RuntimeError(
@@ -782,6 +870,37 @@ class R_MAPPO:
             )
 
         return train_info
+
+    def _effective_mini_batch(self, num_samples):
+        mini_batch = int(self.num_mini_batch)
+
+        if self.max_minibatch_samples > 0:
+            mini_batch = max(
+                mini_batch,
+                -(-int(num_samples) // self.max_minibatch_samples),
+            )
+
+        return max(1, min(mini_batch, int(num_samples)))
+
+    @staticmethod
+    def _is_cuda_oom(error):
+        oom_type = getattr(torch, "OutOfMemoryError", None)
+
+        if oom_type is not None and isinstance(error, oom_type):
+            return True
+
+        return (
+            isinstance(error, RuntimeError)
+            and "out of memory" in str(error).lower()
+        )
+
+    def _release_cuda_memory(self):
+        """Return cached, unused GPU blocks to the driver."""
+        if torch.device(self.device).type != "cuda":
+            return
+
+        gc.collect()
+        torch.cuda.empty_cache()
 
     def prep_training(self):
         self.policy.actor.train()

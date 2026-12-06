@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-
 """
 Curriculum learning for BAR training experiments.
 
@@ -130,6 +128,7 @@ class CurriculumManager:
         window_games: int = 50,
         promote_win_rate: float = 0.7,
         max_games_per_stage: int | None = None,
+        cap_min_win_rate: float | None = None,
         start_stage: int | str = 0,
     ) -> None:
         if len(stages) < 1:
@@ -172,6 +171,19 @@ class CurriculumManager:
         self.window_games = int(window_games)
         self.promote_win_rate = float(promote_win_rate)
         self.max_games_per_stage = max_games_per_stage
+
+        # When max_games_per_stage is reached, the stage is only left if the
+        # current window win rate is at least this value (None = promote
+        # regardless, the old behaviour). It stops a failing policy from being
+        # pushed into ever harder stages.
+        if cap_min_win_rate is not None and not 0.0 <= float(cap_min_win_rate) <= 1.0:
+            raise ValueError(
+                f"cap_min_win_rate must be null or in [0, 1], got {cap_min_win_rate!r}."
+            )
+        self.cap_min_win_rate = (
+            None if cap_min_win_rate is None else float(cap_min_win_rate)
+        )
+        self._cap_hold_logged = False
 
         self.stage_index = self._resolve_stage(start_stage)
         self.games_in_stage = 0
@@ -273,6 +285,7 @@ class CurriculumManager:
             window_games=curriculum_config.get("window_games", 50),
             promote_win_rate=curriculum_config.get("promote_win_rate", 0.7),
             max_games_per_stage=curriculum_config.get("max_games_per_stage"),
+            cap_min_win_rate=curriculum_config.get("cap_min_win_rate"),
             start_stage=curriculum_config.get("start_stage", 0),
         )
 
@@ -370,6 +383,24 @@ class CurriculumManager:
         elif (
             self.max_games_per_stage is not None
             and self.games_in_stage >= self.max_games_per_stage
+            and self.cap_min_win_rate is not None
+            and (win_rate is None or win_rate < self.cap_min_win_rate)
+        ):
+            if not self._cap_hold_logged:
+                logger.warning(
+                    "Curriculum: stage '%s' hit max_games_per_stage=%d but the "
+                    "window win rate %s is below cap_min_win_rate=%.2f; "
+                    "staying on this stage until it is reached.",
+                    self.current_stage.name,
+                    self.max_games_per_stage,
+                    "n/a" if win_rate is None else f"{win_rate:.3f}",
+                    self.cap_min_win_rate,
+                )
+                self._cap_hold_logged = True
+            return False
+        elif (
+            self.max_games_per_stage is not None
+            and self.games_in_stage >= self.max_games_per_stage
         ):
             logger.warning(
                 "Curriculum: stage '%s' hit max_games_per_stage=%d with "
@@ -383,6 +414,7 @@ class CurriculumManager:
 
         self.stage_index += 1
         self.games_in_stage = 0
+        self._cap_hold_logged = False
         self._window.clear()
         return True
 
