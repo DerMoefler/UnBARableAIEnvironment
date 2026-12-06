@@ -400,6 +400,23 @@ def load_training_config(
             "'training.mappo' must be a JSON object."
         )
 
+    reward_config = config.get("reward")
+
+    if (
+        isinstance(reward_config, dict)
+        and reward_config.get("mode", "legacy") == "potential"
+    ):
+        reward_gamma = float(reward_config.get("gamma", 0.99))
+        training_gamma = float(mappo_config.get("gamma", 0.99))
+
+        if abs(reward_gamma - training_gamma) > 1e-9:
+            raise ValueError(
+                "reward.gamma must equal training.mappo.gamma when "
+                "reward.mode is 'potential' "
+                f"(reward.gamma={reward_gamma}, "
+                f"training.mappo.gamma={training_gamma})."
+            )
+
     return config, training_config, mappo_config
 
 
