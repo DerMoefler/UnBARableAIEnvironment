@@ -40,7 +40,9 @@ local NEXT_SCRIPT   = "unbarable_replay_viewer/next_script.txt"
 local END_DELAY = 3.0
 -- A replay whose game frame has not advanced for this many real seconds
 -- (while not paused) is treated as over, in case no GameOver arrives.
-local STALL_TIMEOUT = 15.0
+-- Only counted once the game has started: before that the frame stays 0
+-- while the replay is still loading or in its pregame phase.
+local STALL_TIMEOUT = 30.0
 -- Seconds between two looks for next_script.txt.
 local POLL_INTERVAL = 0.5
 
@@ -51,6 +53,7 @@ local spGetGameSpeed = Spring.GetGameSpeed
 local spEcho         = Spring.Echo
 
 local replayOverAt   -- timer when the replay ended, nil while it runs
+local gameStarted = false
 local lastFrame = -1
 local lastFrameAt
 local lastPollAt
@@ -88,11 +91,28 @@ end
 local function markReplayOver(reason)
 	if replayOverAt == nil then
 		replayOverAt = spGetTimer()
-		log("replay over (" .. reason .. "), waiting for the next one")
+		log(
+			"replay over (" .. reason .. ") at frame "
+			.. tostring(spGetGameFrame())
+			.. ", waiting for the next one"
+		)
 	end
 end
 
+function widget:GameStart()
+	gameStarted = true
+	log("game started at frame " .. tostring(spGetGameFrame()))
+end
+
 function widget:GameOver()
+	if not gameStarted then
+		log(
+			"ignored GameOver before the game started (frame "
+			.. tostring(spGetGameFrame()) .. ")"
+		)
+		return
+	end
+
 	markReplayOver("GameOver")
 end
 
@@ -125,7 +145,12 @@ function widget:Update()
 		local frame = spGetGameFrame()
 		local _, _, paused = spGetGameSpeed()
 
-		if frame ~= lastFrame or paused then
+		if frame > 0 and not gameStarted then
+			gameStarted = true
+			log("game running, frame " .. tostring(frame))
+		end
+
+		if frame ~= lastFrame or paused or not gameStarted then
 			lastFrame = frame
 			lastFrameAt = now
 		elseif spDiffTimers(now, lastFrameAt) > STALL_TIMEOUT then
