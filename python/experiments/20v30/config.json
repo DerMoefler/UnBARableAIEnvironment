@@ -26,8 +26,8 @@
         "mini_batch": 8,
         "max_minibatch_samples": 8192,
         "episodes": 4000,
-        "number_of_environments": 5,
-        "number_of_engines": 5,
+        "number_of_environments": 2,
+        "number_of_engines": 2,
         "save_every_x_episode": 25,
         "maximum_steps": 2000,
         "restart_environments_every_episodes": 40,
@@ -72,6 +72,8 @@
     },
     "engine": {
         "spawn_spacing": 40,
+        "render": true,
+        "render_speed": 1.0,
         "human_player": {
             "name": "LukasOskar"
         },
