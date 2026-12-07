@@ -4,7 +4,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-import logging
 
 import numpy as np
 import torch
@@ -17,7 +16,6 @@ from src.train.mappo.policy import (
     R_MAPPO_Policy,
 )
 
-logger = logging.getLogger(__name__)
 
 MOVEMENT_TARGET_ID = 4211
 
@@ -199,12 +197,10 @@ class MAPPOPolicyRunner:
             )
         )
 
-        target_selectable_mask_tensor = (
-            torch.as_tensor(
-                prepared.target_selectable_mask,
-                dtype=torch.bool,
-                device=self.device,
-            )
+        target_mask_tensor = torch.as_tensor(
+            prepared.target_mask,
+            dtype=torch.bool,
+            device=self.device,
         )
 
         with torch.no_grad():
@@ -219,7 +215,7 @@ class MAPPOPolicyRunner:
                 candidate_target_ids=(
                     prepared.target_ids
                 ),
-                target_mask=target_selectable_mask_tensor,
+                target_mask=target_mask_tensor,
                 available_actions=(
                     available_actions_tensor
                 ),
@@ -348,24 +344,6 @@ class MAPPOPolicyRunner:
                 target_unit_id = (
                     MOVEMENT_TARGET_ID
                 )
-
-            
-            logger.debug(
-                "[BAR_ACTION] "
-                "row=%d unit_id=%d "
-                "python_action_index=%d "
-                "cpp_action_id=%d "
-                "target_index=%d "
-                "target_unit_id=%d "
-                "team_id=%d",
-                row,
-                unit_id,
-                action_type,
-                action_type + 1,
-                target_index,
-                target_unit_id,
-                team_id,
-            )
 
             actions.append(
                 self._make_bar_action(
@@ -807,7 +785,6 @@ class MAPPOPolicyRunner:
                 self.target_feature_dim,
             ),
             "target_mask": (num_agents, num_target_slots),
-            "target_selectable_mask": (num_agents, num_target_slots),
             "active_mask": (num_agents, 1),
         }
 
@@ -826,9 +803,6 @@ class MAPPOPolicyRunner:
             ),
             "target_mask": (
                 prepared.target_mask
-            ),
-            "target_selectable_mask": (
-                prepared.target_selectable_mask
             ),
             "active_mask": (
                 prepared.active_mask

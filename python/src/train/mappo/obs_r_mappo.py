@@ -10,9 +10,6 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 NO_COMMAND_TARGET_UNIT_ID = (1 << 32) - 1
-# Zero-based Actor-Index.
-# Entspricht C++ ActionId::Attack = 6.
-SET_TARGET_ACTION_INDEX = 5
 
 
 @dataclass(frozen=True)
@@ -31,7 +28,6 @@ class PreparedStep:
     target_ids: np.ndarray
     target_features: np.ndarray
     target_mask: np.ndarray
-    target_selectable_mask: np.ndarray
 
     active_mask: np.ndarray
 
@@ -395,49 +391,6 @@ class RMAPPOObservationAdapter:
             controlled_by_id,
         )
 
-        logger.debug( 
-            "agent_unit_ids=%s enemy_slots=%s",
-            self.agent_unit_ids,
-            dict(
-                sorted(
-                    self._enemy_slots.items(),
-                    key=lambda item: item[1],
-                )
-            ),
-        )
-
-        for unit in sorted(
-            units,
-            key=lambda item: int(
-                self._field(
-                    item,
-                    "unit_id",
-                )
-            ),
-        ):
-            logger.debug(
-                "[RAW_UNIT] "
-                "unit_id=%d team_id=%d ally_team_id=%d "
-                "health=%.3f max_health=%.3f "
-                "position=(%.3f,%.3f,%.3f) "
-                "dead=%s command_target=%d",
-                int(self._field(unit, "unit_id")),
-                int(self._field(unit, "team_id")),
-                int(self._field(unit, "ally_team_id")),
-                float(self._field(unit, "health")),
-                float(self._field(unit, "max_health")),
-                float(self._field(unit, "pos_x")),
-                float(self._field(unit, "pos_y")),
-                float(self._field(unit, "pos_z")),
-                bool(self._field(unit, "is_dead")),
-                int(
-                    self._field(
-                        unit,
-                        "command_target_unit_id",
-                    )
-                ),
-            )
-
         obs = np.zeros(
             (
                 self.num_agents,
@@ -471,14 +424,6 @@ class RMAPPOObservationAdapter:
         )
 
         target_mask = np.zeros(
-            (
-                self.num_agents,
-                self.max_enemy_slots,
-            ),
-            dtype=np.bool_,
-        )
-
-        target_selectable_mask = np.zeros(
             (
                 self.num_agents,
                 self.max_enemy_slots,
@@ -533,43 +478,6 @@ class RMAPPOObservationAdapter:
                 )
                 if living_enemy_slots
                 else None
-            )
-
-            logger.debug(
-                "[OBS_AGENT_TARGETS] "
-                "row=%d own_unit_id=%d "
-                "stable_target_ids=%s "
-                "distances=%s nearest_slot=%s",
-                row,
-                unit_id,
-                [
-                    (
-                        int(
-                            self._field(
-                                enemy,
-                                "unit_id",
-                            )
-                        )
-                        if enemy is not None
-                        else None
-                    )
-                    for enemy in enemies_by_slot
-                ],
-                [
-                    (
-                        round(
-                            self._scaled_distance(
-                                enemy,
-                                controlled_unit,
-                            ),
-                            6,
-                        )
-                        if enemy is not None
-                        else None
-                    )
-                    for enemy in enemies_by_slot
-                ],
-                nearest_enemy_slot,
             )
 
             # Stabile Identität der Gegnerslots. Diese Liste enthält
@@ -655,52 +563,6 @@ class RMAPPOObservationAdapter:
                     enemy_slot,
                 ] = True
 
-                target_selectable_mask[
-                    row,
-                    enemy_slot,
-                ] = True
-
-            current_target_id = int(
-                self._field(
-                    controlled_unit,
-                    "command_target_unit_id",
-                )
-            )
-
-            if (
-                current_target_id
-                != NO_COMMAND_TARGET_UNIT_ID
-            ):
-                for enemy_slot in range(
-                    self.max_enemy_slots
-                ):
-                    if (
-                        target_ids[
-                            row,
-                            enemy_slot,
-                        ]
-                        == current_target_id
-                    ):
-                        target_selectable_mask[
-                            row,
-                            enemy_slot,
-                        ] = False
-
-            logger.debug(
-                "[OBS_MASKS] "
-                "row=%d own_unit_id=%d "
-                "current_target_id=%d "
-                "target_ids=%s "
-                "alive_mask=%s "
-                "selectable_mask=%s",
-                row,
-                unit_id,
-                current_target_id,
-                target_ids[row].tolist(),
-                target_mask[row].tolist(),
-                target_selectable_mask[row].tolist(),
-            )
-            
             ally_start = (
                 self.self_feature_dim
                 + self.max_enemy_slots
@@ -802,41 +664,6 @@ class RMAPPOObservationAdapter:
             )
         )
 
-        has_selectable_target = (
-            target_selectable_mask.any(
-                axis=-1
-            )
-        )
-
-        available_actions[
-            ~has_selectable_target,
-            SET_TARGET_ACTION_INDEX,
-        ] = 0.0
-
-        for row in range(
-            self.num_agents
-        ):
-            logger.debug(
-                "[OBS_FINAL] "
-                "row=%d own_unit_id=%d "
-                "active=%s available_actions=%s "
-                "target_ids=%s alive_mask=%s "
-                "selectable_mask=%s obs=%s",
-                row,
-                int(own_unit_ids[row]),
-                bool(active_mask[row, 0]),
-                available_actions[row].tolist(),
-                target_ids[row].tolist(),
-                target_mask[row].tolist(),
-                target_selectable_mask[row].tolist(),
-                (
-                    np.round(
-                        obs[row],
-                        5,
-                    ).tolist()
-                ),
-            )
-
         return PreparedStep(
             obs=obs,
             share_obs=share_obs,
@@ -845,7 +672,6 @@ class RMAPPOObservationAdapter:
             target_ids=target_ids,
             target_features=target_features,
             target_mask=target_mask,
-            target_selectable_mask=target_selectable_mask,
             active_mask=active_mask,
         )
 
@@ -1357,14 +1183,6 @@ class RMAPPOObservationAdapter:
 
             self._enemy_slots[enemy_id] = len(
                 self._enemy_slots
-            )
-
-           
-            logger.debug(
-                "[OBS_SLOT_ASSIGN] "
-                "enemy_unit_id=%d stable_slot=%d",
-                enemy_id,
-                self._enemy_slots[enemy_id],
             )
 
 

@@ -1608,7 +1608,7 @@ def main(
                         candidate_target_mask=(
                             pending[
                                 "prepared"
-                            ].target_selectable_mask
+                            ].target_mask
                         ),
                     )
 
