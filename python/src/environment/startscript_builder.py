@@ -733,7 +733,7 @@ class StartScriptBuilder:
     numplayers = 1;
     numusers = 2;
     startpostype = 2;
-    mapname = map;
+    mapname = small;
     gametype = BAR;
     ishost = 1;
     GameStartDelay = 5;

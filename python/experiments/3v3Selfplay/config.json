@@ -3,7 +3,7 @@
     "model_name": "r_mappo.pt",
 
     "action_dimension": 6,
-    "self_play": true,
+    "self_play": false,
 
     "reward": {
         "damage_enemy_coef": 1.0,
