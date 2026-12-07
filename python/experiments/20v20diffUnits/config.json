@@ -1,34 +1,38 @@
 {
-    "device"                : "auto",
-    "model_name"            : "20v20diffUnits.pt",
+    "device": "auto",
+    "model_name": "r_mappo.pt",
 
-    "action_dimension"      : 5,
-    "self_play"             : false,
+    "action_dimension": 6,
+    "self_play": false,
 
     "reward": {
-        "damage_enemy_coef": 0.02,
-        "damage_own_coef": 0.02,
-        "enemy_kill": 0.75,
-        "own_death": 0.75,
+        "damage_enemy_coef": 0.1,
+        "damage_own_coef": 0.05,
+        "enemy_kill": 0.2,
+        "own_death": 0.2,
         "win": 10.0,
         "loss": 10.0,
-        "time_penalty": 0.001,
-        "clip_min": -10.0,
-        "clip_max": 10.0
+        "time_penalty": 0.0007,
+        "clip_min": -20.0,
+        "clip_max": 20.0
     },
-    
+
     "training": {
-        "continue_training"     : false,
-        "buffer_size"           : 10002,
-        "mini_batch"            : 4,
-        "episodes"              : 1000,
+        "continue_training": true,
+        "episodes_per_update": 2,
+        "ppo_epoch": 3,
+        "buffer_size": 1500,
+        "mini_batch": 8,
+        "episodes": 2000,
         "number_of_environments": 1,
-        "number_of_engines"     : 1,
-        "save_every_x_episode"  : 100,
-        "maximum_steps"         : 10000,
+        "number_of_engines": 1,
+        "save_every_x_episode": 40,
+        "maximum_steps": 1000,
         "mappo": {
-            "learning_rate": 1e-4,
-            "gamma": 0.999
+            "actor_lr": 5e-5,
+            "critic_lr": 1e-4,
+            "gamma": 0.997,
+            "gae_lambda": 0.98
         }
     },
 
@@ -39,7 +43,11 @@
     },
 
     "engine": {
-        "spawn_spacing": 100,
+        "spawn_spacing": 80,
+
+        "human_player": {
+            "name": "LukasOskar"
+        },
 
         "units": {
             "own": {
@@ -57,20 +65,21 @@
         },
 
         "ai_options": {
-            "update_interval_frames": 4,
-            "move_step_size": 150.0,
+            "update_interval_frames": 5,
+            "move_step_size": 100.0,
             "first_update_frame": 2
         }
     },
 
-
     "logging": {
         "level": "INFO",
         "modules": {
-            "src.environment.bar_environment": "INFO",
+            "src.environment.bar_environment": "ERROR",
             "src.environment.unit_data_memory": "INFO",
-            "src.environment.engine_session": "INFO"
+            "src.environment.engine_session": "INFO",
+            "src.train.mappo.obs_r_mappo": "INFO",
+            "src.train.mappo.policy_runner": "INFO",
+            "src.environment.reward": "INFO"
         }
     }
-
 }
