@@ -134,6 +134,13 @@ class StartScriptConfig:
 
     human_player_name: str = "Human"
 
+    # Training only: start the graphical engine ("spring") in a window
+    # instead of "spring-headless", so the episodes can be watched.
+    render: bool = False
+    # Game speed of a rendered training engine at the start of every
+    # episode. It can be changed in game with "+" / "-".
+    render_speed: float = 1.0
+
     @property
     def number_of_agents(
         self,
@@ -330,6 +337,16 @@ class StartScriptConfig:
                 "name",
                 "Human",
             ),
+            render=engine_config.get(
+                "render",
+                False,
+            ),
+            render_speed=float(
+                engine_config.get(
+                    "render_speed",
+                    1.0,
+                )
+            ),
         )
 
         startscript_config.validate()
@@ -340,6 +357,17 @@ class StartScriptConfig:
         if not isinstance(self.self_play, bool):
             raise TypeError(
                 "self_play must be a boolean value"
+            )
+
+        if not isinstance(self.render, bool):
+            raise TypeError(
+                "engine.render must be a boolean value"
+            )
+
+        if not 0.1 <= self.render_speed <= 100000:
+            raise ValueError(
+                "engine.render_speed must be between "
+                "0.1 and 100000"
             )
 
         if not self.own_units:
@@ -624,7 +652,11 @@ class StartScriptBuilder:
 """
 
     def _modoptions(self, training: bool) -> str:
-        if training:
+        if training and self.cfg.render:
+            min_speed = "0.1"
+            max_speed = "100000"
+            start_speed = f"{self.cfg.render_speed:g}"
+        elif training:
             min_speed = "10000"
             max_speed = "100000"
             start_speed = "10000"

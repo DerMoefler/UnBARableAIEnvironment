@@ -120,6 +120,8 @@ class EngineSessionConfig:
         mode = self.startscript_config.mode
 
         if mode is EngineMode.TRAINING:
+            if self.startscript_config.render:
+                return "spring"
             return "spring-headless"
 
         if mode is EngineMode.PLAY_AGAINST_HUMAN:
@@ -533,13 +535,23 @@ class EngineSession:
         """
         # TODO: The config seems to be opened as writeable but is shared across engine's when used within a pool.
         # Maybe required to copy to instance_dir or something.
-        return [
+        cmd = [
             str(self.cfg.engine_exe),
             "--isolation-dir", str(self.cfg.isolation_dir),
             "--write-dir", str(self.cfg.write_dir),
             "--config", str(self.cfg.config_file),
-            str(self.cfg.startscript),
         ]
+
+        startscript_config = self.cfg.startscript_config
+        if (
+            startscript_config.mode is EngineMode.TRAINING
+            and startscript_config.render
+        ):
+            # Several rendered engines run side by side: never fullscreen.
+            cmd.append("--window")
+
+        cmd.append(str(self.cfg.startscript))
+        return cmd
 
 
     def _resolve_stream(self, stream_spec: int | str | Path):
