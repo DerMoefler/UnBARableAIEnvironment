@@ -1,0 +1,68 @@
+% =====================================================================
+%  Titelblatt
+%  Die Angaben werden in main.tex gesetzt, hier nur das Layout.
+% =====================================================================
+
+% Abstand des Eckbildes vom Seitenrand
+\newcommand{\titelbildRand}{1.5cm}
+
+% Positionen für die vier Ecken (Anker, Seitenecke, x-, y-Verschiebung)
+\makeatletter
+\@namedef{eckbild@oben-links}{%
+  \node[anchor=north west, inner sep=0pt]
+    at ([xshift=\titelbildRand, yshift=-\titelbildRand]current page.north west)}
+\@namedef{eckbild@oben-rechts}{%
+  \node[anchor=north east, inner sep=0pt]
+    at ([xshift=-\titelbildRand, yshift=-\titelbildRand]current page.north east)}
+\@namedef{eckbild@unten-links}{%
+  \node[anchor=south west, inner sep=0pt]
+    at ([xshift=\titelbildRand, yshift=\titelbildRand]current page.south west)}
+\@namedef{eckbild@unten-rechts}{%
+  \node[anchor=south east, inner sep=0pt]
+    at ([xshift=-\titelbildRand, yshift=\titelbildRand]current page.south east)}
+
+\newcommand{\setzeEckbild}{%
+  \IfFileExists{\titelbild}{%
+    \begin{tikzpicture}[remember picture, overlay]
+      \csname eckbild@\titelbildEcke\endcsname
+        {\includegraphics[width=\titelbildBreite]{\titelbild}};
+    \end{tikzpicture}%
+  }{}%
+}
+\makeatother
+
+\newcommand{\makeTitelblatt}{%
+  \begin{titlepage}
+    \setzeEckbild
+    \centering
+    \vspace*{3cm}
+
+    {\large \arbeitHochschule\par}
+    \vspace{0.5cm}
+    {\large \arbeitModul\par}
+    \vspace{2.5cm}
+
+    {\Large\scshape \arbeitTyp\par}
+    \vspace{0.8cm}
+    \rule{\linewidth}{0.8pt}\par\vspace{0.4cm}
+    {\LARGE\bfseries \arbeitTitel\par}
+    \vspace{0.3cm}
+    {\large \arbeitUntertitel\par}
+    \vspace{0.2cm}
+    \rule{\linewidth}{0.8pt}\par
+    \vfill
+
+    {\bfseries Projektgruppe\par}
+    \vspace{0.3cm}
+    \begin{tabular}{@{}ll@{}}
+      \arbeitGruppe
+    \end{tabular}
+
+    \vspace{1cm}
+    \begin{tabular}{@{}ll@{}}
+      Betreuung:    & \arbeitBetreuer \\
+      Abgabedatum:  & \arbeitAbgabe
+    \end{tabular}
+    \vspace*{1cm}
+  \end{titlepage}
+}

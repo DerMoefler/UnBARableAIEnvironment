@@ -1,0 +1,17 @@
+% ---------------------------------------------------------------------
+%  Abkürzungsverzeichnis
+%  Verwendung im Text:  \ac{SPS}  -> beim 1. Mal ausgeschrieben,
+%                                    danach nur die Abkürzung
+%                       \acs{..} Kurzform, \acl{..} Langform,
+%                       \acp{..} Plural
+%  Durch [printonlyused] erscheinen nur tatsächlich genutzte Einträge.
+% ---------------------------------------------------------------------
+\chapter*{Abkürzungsverzeichnis}
+\addcontentsline{toc}{chapter}{Abkürzungsverzeichnis}
+
+\begin{acronym}[SPS-XXX]   % längste Abkürzung für die Spaltenbreite
+  \acro{CAN}{Controller Area Network}
+  \acro{ESP}{Espressif Systems Mikrocontroller}
+  \acro{PID}{Proportional-Integral-Differential}
+  \acro{SPS}{Speicherprogrammierbare Steuerung}
+\end{acronym}

@@ -1,0 +1,85 @@
+% =====================================================================
+%  Vorlage für eine Projektdokumentation (Gruppenarbeit)
+%  Kompilieren:  pdflatex -> biber -> pdflatex -> pdflatex
+%               oder einfach: latexmk -pdf main.tex
+% =====================================================================
+\documentclass[
+  12pt,
+  a4paper,
+  oneside,              % twoside für beidseitigen Druck
+  parskip=half,         % Absätze durch halbe Leerzeile trennen
+  listof=totoc,         % Verzeichnisse ins Inhaltsverzeichnis
+  bibliography=totoc,   % Literaturverzeichnis ins Inhaltsverzeichnis
+  numbers=noenddot
+]{scrreprt}
+
+% ---------------------------------------------------------------------
+%  Einstellungen zentral in eigener Datei
+% ---------------------------------------------------------------------
+\input{einstellungen/pakete}
+
+% ---------------------------------------------------------------------
+%  Angaben für das Titelblatt  (hier anpassen)
+% ---------------------------------------------------------------------
+\newcommand{\arbeitTyp}{Projektdokumentation}
+\newcommand{\arbeitTitel}{Titel des Projekts}
+\newcommand{\arbeitUntertitel}{Untertitel / kurze Projektbeschreibung}
+\newcommand{\arbeitModul}{Modul / Lehrveranstaltung}
+\newcommand{\arbeitHochschule}{Name der Hochschule}
+\newcommand{\arbeitBetreuer}{Prof.\,Dr.-Ing. Betreuer}
+\newcommand{\arbeitAbgabe}{\today}
+
+% Gruppenmitglieder: eine Zeile pro Person  (Name & Matrikelnummer \\)
+\newcommand{\arbeitGruppe}{%
+  Vorname Nachname   & 123456 \\
+  Vorname Nachname   & 234567 \\
+  Vorname Nachname   & 345678 \\
+}
+% Kurzform für PDF-Metadaten und Kopfzeile
+\newcommand{\arbeitAutor}{Gruppe XY}
+
+% Bild in der Ecke des Titelblatts
+\newcommand{\titelbild}{bilder/logo.png}   % Pfad zum Bild
+\newcommand{\titelbildBreite}{4.5cm}       % Breite des Bildes
+\newcommand{\titelbildEcke}{oben-rechts}   % oben-links | oben-rechts
+                                           % unten-links | unten-rechts
+
+\input{einstellungen/titelblatt}
+
+% =====================================================================
+\begin{document}
+
+% ---------------- Vorspann (römische Seitenzahlen) -------------------
+\pagenumbering{Roman}
+\makeTitelblatt
+
+\input{kapitel/00_abstract}
+
+\begingroup
+  \singlespacing          % Verzeichnisse kompakter setzen
+  \tableofcontents
+  \listoffigures
+  \listoftables
+\endgroup
+\input{kapitel/00_abkuerzungen}
+
+% ---------------- Hauptteil (arabische Seitenzahlen) -----------------
+\cleardoublepage
+\pagenumbering{arabic}
+
+\input{kapitel/01_einleitung}
+\input{kapitel/02_anforderungen}
+\input{kapitel/03_konzept}
+\input{kapitel/04_umsetzung}
+\input{kapitel/05_test}
+\input{kapitel/06_projektmanagement}
+\input{kapitel/07_fazit}
+
+% ---------------- Literatur ------------------------------------------
+\printbibliography[title={Literaturverzeichnis}]
+
+% ---------------- Anhang ---------------------------------------------
+\appendix
+\input{kapitel/A_anhang}
+
+\end{document}
