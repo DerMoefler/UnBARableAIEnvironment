@@ -1,0 +1,46 @@
+\chapter{Vorbereitung}\label{chap:vorbereitung}
+Dorian
+
+\section{Grundlagen}\label{sec:grundlagen}
+Dorian
+\subsection{\acl{RL}}\label{sec:reinforcement-learning}
+Lukas
+\subsection{Arten von \acl{ML}}\label{sec:arten-von-machine-learning}
+Dorian
+
+\section{4 Gewinnt}\label{sec:4-gewinnt}
+Lukas
+\subsection{\acl{DQN}}\label{sec:deeq-q-network}
+Lukas
+\subsection{\acl{PPO}}\label{sec:proximal-policy-optimization}
+Lennart
+\subsection{\acl{MCTS}}\label{sec:monte-carlo-tree-search}
+Ron
+\subsection{Bilderkennung}\label{sec:bilderkennung}
+Dorian
+
+\section{Wahl des Spiels}\label{sec:wahl-des-spiels}
+Lennart
+\subsection{Pokémon Showdown}\label{sec:pokemon-showdown}
+Lennart
+\subsection{Smash}\label{sec:smash}
+Lukas
+\subsection{\acl{BAR}}\label{sec:beyond-all-reason}
+Bei \ac{BAR} handelt es sich laut Angaben des Entwicklers auf der offiziellen Website \cite{bar} um ein \ac{RTS} Spiel mit besonders realistischer Simulation der Schlachten von Armeen, welche potenziell tausende Einheiten umfassen können.
+Das \ac{RTS}-Genre umfasst prinzipiell viele breit gefächterte Möglichkeiten, eine \ac{KI} zu trainieren, da sowohl der Aufbau der eigenen Armee unter Aspekten wie Ressourcenakquisition und -management als auch der Einsatz dieser, also unter Anderem die Bewegung und Formation der Einheiten, betrachtet werden können. 
+Unter anderem ist z.B. die Auswahl der Art der eigenen Einheiten abhängig von der des Gegners sowie der Karte, auf welcher das Spiel ausgetragen wird, sodass sich gemeinsam mit den vorherig genannten Punkten die Möglichkeit für viele verschiedene strategische Entscheidungen ergibt.
+Diese Vielzahl von Elementen kann natürlich gleichermaßen dazu führen, dass der Initialaufwand eine KI für das gesamte Spiel zu trainieren deutlich zu hoch ist.
+Der Vorteil eines \ac{RTS} für \ac{ML} besteht jedoch darin, dass eine \ac{KI} für eine bestimmte Teilaufgabe trainiert werden kann.
+Der Spielehersteller Blizzard, Entwickler des \ac{RTS} Starcraft II \cite{starcraft2}, definiert in einem Blogpost \cite{blizzard2010macro} die Begriffe Macro und Micro, welche die Kurzform von Macro- bzw. Micromanagement sind.
+Macromanagement bezieht sich dabei auf die Koordination übergeordneter Spielelemente wie das erwähnte Ressourcenmanagement, während Micromanagement in einem bestimmten Teilgebiet wie der Truppenkoordination stattfindet.
+Da Macro und Micro prinzipiell isoliert betrachtet werden könnten, bietet \ac{BAR} die Möglichkeit, eine \ac{KI} nur für einen reduzierten Teil des Spiels zu trainieren, und andere Aspekte nicht zu betrachten bzw. durch Algorithmen zu übernehmen.
+
+\ac{BAR} bietet sich hier besonders an, da es sich um ein Open-Source Projekt handelt. 
+Dabei ist \ac{BAR} ein Spiel, welches auf die Recoil-Engine aufsetzt und mit seiner Lua-\ac{API} die Spiellogik implementiert \cite{barrepo}. 
+Die Recoil-Engine ist ebenfalls Open-Source \cite{recoilenginerepo}.
+Somit sind Modifikationen z.B. für ein reduziertes Spiel einfacherer durchführbar, als bei Closed-Source Spielen.
+Darüber hinaus ist im Gegensatz zu den vorherigen Spielen für \ac{BAR} vorab keine bereits bestehende \ac{KI} bekannt. 
+Das Spiel liefert zwar eine einfachere \ac{KI} (die SimpleAI) und eine komplexere, einstellbare \ac{KI} (die BARbarianAI) mit, jedoch handelt es sich hierbei nicht um neuronale Netze sondern um algorithmenbasierte Gegner.
+Diese könnten jedoch potenziell als Trainingsgegner dienen.
+
+Unter Berücksichtigung der genannten Aspekte und des Ausschluss der in den vorherigen Kapiteln genannten Spiele wird final \acl{BAR} als Spiel ausgewählt, für welches in diesem Projekt eine \ac{KI} trainiert werden soll.

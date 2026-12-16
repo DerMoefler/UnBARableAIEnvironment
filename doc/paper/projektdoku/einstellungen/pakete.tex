@@ -1,0 +1,69 @@
+% =====================================================================
+%  Pakete und Formatierung
+% =====================================================================
+
+% ---------------- Sprache & Schrift ----------------------------------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}       % bei LuaLaTeX/XeLaTeX nicht nötig
+\usepackage[ngerman]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[autostyle=true,german=quotes]{csquotes}
+
+% ---------------- Seitenlayout ---------------------------------------
+\usepackage[
+  left=3cm, right=2.5cm, top=2.5cm, bottom=2.5cm,
+  headheight=18pt, includehead
+]{geometry}
+\usepackage[onehalfspacing]{setspace}
+
+% Kopf- und Fußzeile
+\usepackage[automark,headsepline]{scrlayer-scrpage}
+\clearpairofpagestyles
+\ihead{\leftmark}
+\ohead{\pagemark}
+\pagestyle{scrheadings}
+
+% ---------------- Mathematik, Einheiten, Tabellen --------------------
+\usepackage{amsmath,amssymb}
+\usepackage[locale=DE]{siunitx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+
+% ---------------- Grafiken -------------------------------------------
+\usepackage{graphicx}
+\graphicspath{{bilder/}}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{subcaption}
+\usepackage{tikz}                 % u. a. für das Eckbild auf dem Titelblatt
+
+% ---------------- Quellcode ------------------------------------------
+\usepackage{listings}
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  numbers=left,
+  numberstyle=\tiny,
+  captionpos=b
+}
+\renewcommand{\lstlistingname}{Quellcode}
+\renewcommand{\lstlistlistingname}{Quellcodeverzeichnis}
+
+% ---------------- Literatur (biblatex + biber) -----------------------
+\usepackage[
+  backend=biber,
+  style=ieee,          % Alternativen: numeric, authoryear, apa ...
+  sorting=none         % Reihenfolge des Zitierens
+]{biblatex}
+\addbibresource{literatur.bib}
+
+% ---------------- Abkürzungsverzeichnis ------------------------------
+\usepackage[printonlyused]{acronym}
+
+% ---------------- Links (möglichst zuletzt laden) --------------------
+\usepackage[hidelinks]{hyperref}
+\AtBeginDocument{\hypersetup{
+  pdftitle={\arbeitTitel},
+  pdfauthor={\arbeitAutor}
+}}
