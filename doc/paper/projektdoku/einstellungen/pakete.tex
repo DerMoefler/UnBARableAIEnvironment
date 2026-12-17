@@ -9,22 +9,37 @@
   \usepackage[utf8]{inputenc}
 \fi
 \usepackage[ngerman]{babel}
-\usepackage{lmodern}
+% Times New Roman, auch für Überschriften (serifenlose Schrift = Times)
+\ifPDFTeX
+  \usepackage{mathptmx}           % pdfLaTeX: metrisch gleicher Times-Klon
+  \renewcommand{\sfdefault}{\rmdefault}
+\else
+  \usepackage{fontspec}
+  \IfFontExistsTF{Times New Roman}{%
+    \setmainfont{Times New Roman}
+    \setsansfont{Times New Roman}
+  }{%                             % z. B. Linux ohne Microsoft-Schriften
+    \setmainfont{TeX Gyre Termes}
+    \setsansfont{TeX Gyre Termes}
+  }
+\fi
 \usepackage{microtype}
 \usepackage[autostyle=true,german=quotes]{csquotes}
 
 % ---------------- Seitenlayout ---------------------------------------
+% Ränder gelten für den Textbereich; Kopf- und Fußzeile liegen im Rand
 \usepackage[
-  left=3cm, right=2.5cm, top=2.5cm, bottom=2.5cm,
-  headheight=18pt, includehead
+  left=2.5cm, right=2.5cm, top=2.5cm, bottom=2cm,
+  headheight=18pt, headsep=14pt, footskip=1cm
 ]{geometry}
-\usepackage[onehalfspacing]{setspace}
+\usepackage[onehalfspacing]{setspace}   % Zeilenabstand 1,5
+\setparsizes{0pt}{6pt}{0pt plus 1fil}   % Absatzabstand 6 pt, kein Einzug
 
 % Kopf- und Fußzeile
 \usepackage[automark,headsepline]{scrlayer-scrpage}
 \clearpairofpagestyles
 \ihead{\leftmark}
-\ohead{\pagemark}
+\ofoot*{\pagemark}                % unten rechts, auch auf Kapitelanfangsseiten
 \pagestyle{scrheadings}
 
 % ---------------- Mathematik, Einheiten, Tabellen --------------------
