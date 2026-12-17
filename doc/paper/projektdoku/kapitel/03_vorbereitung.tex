@@ -1,10 +1,13 @@
 \chapter{Vorbereitung}\label{chap:vorbereitung}
-In diesem Kapitel werden theoretische und praktische Grundlagen erklärt, die für die Entwicklung einer Videospiel \ac{KI} nötig sind. Zuerst werden Grundlagen verschiedener \ac{ML}-Methoden erläutert. Im Anschluss werden verschiedene \ac{RL} Algorithmen und die Möglichkeit einer Bilderkennung anhand des Spiels Vier Gewinnt betrachtet. Abschließend werden verschiedene Spiele vorgestellt, die für die Entwicklung einer \ac{KI} in Frage kommen. Auf Grundlage dieser Betrachtung erfolgt dann die Auswahl des Spiels, welches im weiteren Projektverlauf als Entwicklungsumgebung benutzt wird.
+In diesem Kapitel werden theoretische und praktische Grundlagen erklärt, die für die Entwicklung einer Videospiel \ac{KI} nötig sind. Zuerst werden Grundlagen verschiedener \ac{ML}-Methoden erläutert. Im Anschluss werden verschiedene \ac{RL} Algorithmen und die Möglichkeit einer Bilderkennung anhand des Spiels Vier Gewinnt betrachtet. Abschließend werden verschiedene Spiele vorgestellt, die für die Entwicklung einer \ac{KI} infrage kommen. Auf Grundlage dieser Betrachtung erfolgt dann die Auswahl des Spiels, welches im weiteren Projektverlauf als Entwicklungsumgebung benutzt wird.
 
 \section{Grundlagen}\label{sec:grundlagen}
 Im Folgenden werden die theoretischen Grundlagen von \ac{RL} und anderen \ac{ML}-Arten erklärt. Diese \ac{ML} Algorithmen trainieren ein \ac{NN} welches in dieser Arbeit nicht genauer erläutert wird.
 \subsection{\acl{RL}}\label{sec:reinforcement-learning}
-Lukas
+\ac{RL} ist ein Konzept des maschinellen Lernens. Dieser umfasst mehrere Einzelteile, darunter der Agent, welcher die Entscheidungen trifft, seine Umgebung, die beobachtet wird und die äußere Vorgabe, die einen gewünschten Zustand vorgibt und den aktuellen Zustand bewertet.
+Der Agent ist ein autonomes System, welcher Entscheidungen trifft, die seine Umgebung beeinflussen. Dabei werden die Entscheidungen ohne Beeinflussung eines externen Benutzers getroffen. Es entsteht eine wiederholende Datenfolge, bei dem der Zustand der Umgebung gemessen wird, daraus wird vom Agenten eine Aktion getroffen und basierend auf der Aktion verändert sich die Umgebung. Je nachdem, ob die Umgebung sich positiv oder negativ für das vorgegebene Ziel verändert, wird der Agent belohnt oder bestraft. 
+Die jeweils gemessenen Zustände der Umgebung werden als Beobachtung oder Observation bezeichnet. Die Umgebung mit der, der Agent interagiert ist das Environment und die Bewertung des Agenten wird als Reward bezeichnet.
+Zu Beginn des Trainings hat ein Agent eine generische Wertefunktion, weshalb dieser zunächst durch zufällige Aktionen mit dem Environment interagiert. Mit dem Verlauf des Trainings nimmt die Zufälligkeit der Aktionen ab. Die Rate, mit der dies geschieht, wird Lernfaktor oder \ac{LR} genannt. Mit der korrekten Einstellung der \ac{LR} wird das Hauptproblem von \ac{RL} gelöst, das Problem \glqq Exploration and Exploitation\grqq{}, oder zu Deutsch \glqq Erkundung und Ausbeutung\grqq{}. Dabei geht es darum, dass der Agent Eingaben tätigt, die ihm Belohnungen bringen und zugleich neue Möglichkeiten ausprobiert, um ein globales Maximum zu finden. \cite{ibmRL}
 \subsection{Arten von \acl{ML}}\label{sec:arten-von-machine-learning}
 
 \subsubsection{Überwachtes Lernen}\label{sec:ueberwachtes-lernen}
@@ -36,8 +39,8 @@ Lennart
 Lukas
 \subsection{\acl{BAR}}\label{sec:beyond-all-reason}
 Bei \ac{BAR} handelt es sich laut Angaben des Entwicklers auf der offiziellen Website \cite{bar} um ein \ac{RTS} Spiel mit besonders realistischer Simulation der Schlachten von Armeen, welche potenziell tausende Einheiten umfassen können.
-Das \ac{RTS}-Genre umfasst prinzipiell viele breit gefächterte Möglichkeiten, eine \ac{KI} zu trainieren, da sowohl der Aufbau der eigenen Armee unter Aspekten wie Ressourcenakquisition und -management als auch der Einsatz dieser, also unter Anderem die Bewegung und Formation der Einheiten, betrachtet werden können. 
-Unter anderem ist z.B. die Auswahl der Art der eigenen Einheiten abhängig von der des Gegners sowie der Karte, auf welcher das Spiel ausgetragen wird, sodass sich gemeinsam mit den vorherig genannten Punkten die Möglichkeit für viele verschiedene strategische Entscheidungen ergibt.
+Das \ac{RTS}-Genre umfasst prinzipiell viele breit gefächerte Möglichkeiten, eine \ac{KI} zu trainieren, da sowohl der Aufbau der eigenen Armee unter Aspekten wie Ressourcenakquisition und -management als auch der Einsatz dieser, also unter anderem die Bewegung und Formation der Einheiten, betrachtet werden können. 
+Unter anderem ist z.B. die Auswahl der Art der eigenen Einheiten abhängig von der des Gegners sowie der Karte, auf welcher das Spiel ausgetragen wird, sodass sich gemeinsam mit den vorher genannten Punkten die Möglichkeit für viele verschiedene strategische Entscheidungen ergibt.
 Diese Vielzahl von Elementen kann natürlich gleichermaßen dazu führen, dass der Initialaufwand eine KI für das gesamte Spiel zu trainieren deutlich zu hoch ist.
 Der Vorteil eines \ac{RTS} für \ac{ML} besteht jedoch darin, dass eine \ac{KI} für eine bestimmte Teilaufgabe trainiert werden kann.
 Der Spielehersteller Blizzard, Entwickler des \ac{RTS} Starcraft II \cite{starcraft2}, definiert in einem Blogpost \cite{blizzard2010macro} die Begriffe Macro und Micro, welche die Kurzform von Macro- bzw. Micromanagement sind.
@@ -49,7 +52,7 @@ Dabei ist \ac{BAR} ein Spiel, welches auf die Recoil-Engine aufsetzt und mit sei
 Die Recoil-Engine ist ebenfalls Open-Source \cite{recoilenginerepo}.
 Somit sind Modifikationen z.B. für ein reduziertes Spiel einfacherer durchführbar, als bei Closed-Source Spielen.
 Darüber hinaus ist im Gegensatz zu den vorherigen Spielen für \ac{BAR} vorab keine bereits bestehende \ac{KI} bekannt. 
-Das Spiel liefert zwar eine einfachere \ac{KI} (die SimpleAI) und eine komplexere, einstellbare \ac{KI} (die BARbarianAI) mit, jedoch handelt es sich hierbei nicht um neuronale Netze sondern um algorithmenbasierte Gegner.
+Das Spiel liefert zwar eine einfachere \ac{KI} (die SimpleAI) und eine komplexere, einstellbare \ac{KI} (die BARbarianAI) mit, jedoch handelt es sich hierbei nicht um neuronale Netze, sondern um Gegner, die auf Algorithmen basieren.
 Diese könnten jedoch potenziell als Trainingsgegner dienen.
 
-Unter Berücksichtigung der genannten Aspekte und des Ausschluss der in den vorherigen Kapiteln genannten Spiele wird final \acl{BAR} als Spiel ausgewählt, für welches in diesem Projekt eine \ac{KI} trainiert werden soll.
+Unter Berücksichtigung der genannten Aspekte und des Ausschlusses der in den vorherigen Kapiteln genannten Spiele wird final \acl{BAR} als Spiel ausgewählt, für welches in diesem Projekt eine \ac{KI} trainiert werden soll.
