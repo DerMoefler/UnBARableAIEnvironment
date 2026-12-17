@@ -1,10 +1,10 @@
-\chapter{Planung}
-\label{chap:planung}
+\chapter{Projektorganisation}
+\label{chap:projektorganisation}
 
 Um einen reibungslosen Projektablauf zu gewährleisten, wird ein Projektplan erstellt. Durch diesen wird ein klarer Zeitplan, eine genaue Aufgabenverteilung und eine einheitliche Dateiverwaltung gewährleistet.
 
 \section{Zeitplan}
-Der Zeitplan richtet sich an dem vorgesehenen Ablauf von Projektarbeiten an der \glqq Privaten Hochschule für Wirtschaft und Technik\grqq{} (PHWT) nach Professor Henseler. Der vorgesehene Ablauf ist in \ref{fig:zeitplan}
+Der Zeitplan richtet sich an dem vorgesehenen Ablauf von Projektarbeiten an der \ac{PHWT} nach Professor Henseler. Der vorgesehene Ablauf ist in \ref{fig:zeitplan} dargestellt. Der allgemeine Ablauf wird im folgenden auf dieses Projekt angepasst.
 
 \begin{figure}[htbp]
   \centering
@@ -13,3 +13,30 @@ Der Zeitplan richtet sich an dem vorgesehenen Ablauf von Projektarbeiten an der 
   \label{fig:zeitplan}
 \end{figure}
 
+Innerhalb des fünften Semesters wird das Projekt zunächst organisiert. Darunter fallen auch die Projektstruktur und der Ablaufplan, sowie Absprachen für regelmäßige Termine. Aus dem Grund, dass die Funktionsweise von künstlicher Intelligenz nicht in den Vorlesungen der Teilnehmenden thematisiert wurde, ist eine Erarbeitung in den aktuellen Stand der Technik obligatorisch. Darunter fällt auch das Ausprobieren und die Erprobung kleiner Projekte, wie zum Beispiel dem Spiel \glqq 4 Gewinnt\grqq{} aus \ref{chap:vorbereitung}. Zudem muss ein Spiel gefunden werden, an dem das Projekt final fortgeführt wird.
+
+Ab dem sechsten Semester wird ein Architekturkonzept für das gewählte Spiel erstellt. Nach einer klaren Aufgabenverteilung wird das Konzept praktisch umgesetzt.
+
+Insofern die Umsetzung des Projekts im sechstes Semester erfolgreich verlief, wird im siebten Semester das Training der künstlichen Intelligenz angestrebt. Dazu zählt das Anpassen der Trainingsparameter, als auch die Auswertung der Trainingsergebnisse.
+
+\section{Kommunikation}
+Die Kommunikation innerhalb der Gruppe erfolgt auf verschiedenen Wegen. Bei dringenden Angelegenheiten und bei organisatorischen Fragen wird über Whatsapp kommuniziert, da jedes Gruppenmitglied dort schnell erreichbar ist und organisatorische Dinge direkt nachschauen kann.
+Meetings in denen der Betreuer Prof. Dr. Henseler anwesend ist, werden auf \glqq Microsoft Teams\grqq{} gehalten, da dies einer der offiziellen Kommunikationswege der \ac{PHWT} ist.
+Interne Meetings werden über \glqq Discord\grqq{} statt \glqq Microsoft Teams\grqq{} gehalten. Dies trägt den Grund, dass es das Screensharing mehrerer Personen in einem Anruf zugleich ermöglicht. Innerhalb der internen Meetings werden anstehende Aufgaben untereinander verteilt.
+Anstehende Aufgaben, das zuständige Projektmitglied und der zeitliche Rahmen für die jeweilige Aufgabe werden in einem Scrum Board in dem Programm \glqq Notion\grqq{} festgehalten. Die verwendete Vorlage ist in \ref{fig:scrum} abgebildet.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.7\textwidth]{scrum.png}
+  \caption[Scrum Board]{Vorlage des Scrum Boards \cite{scrumboard}.}
+  \label{fig:scrum}
+\end{figure}
+
+\section{Dateiverwaltung}
+Um sicherzustellen, dass jedes Projektmitglied denselben Dateistand hat, wird \glqq GIT\grqq{} verwendet. 
+
+Es existieren zwei Repositories. Diese wurden zunächst auf dem ET/MT-Server der \ac{PHWT} abgelegt, jedoch später auf GITHUB migriert, da der Zugriff auf den ET/MT-Server durch technische Schwierigkeiten eingeschränkt wurde.
+
+Zum einen existiert das \glqq MegaGeilesKIProjektYo\grqq{}-Repository, in dem die Experimente aus dem 5. Semester, als auch gesammelte Informationen zu den verschiedenen Machine-Learning Algorithmen.
+
+Der gesamte Code für den Machine Learning Algortithmus und die Schnittstelle zum endgültigen Spiel \ac{BAR} liegt in dem \glqq UnBARableAI\grqq{}-Repository. Zusätzlich zum Code sind auch die Dokumentation des Projekts und README.md Dateien enthalten, die das Ausführen des Projekts erleichtern sollen. Die README.md Dateien sind in den jeweiligen Unterordnern des Repositories zu finden.
