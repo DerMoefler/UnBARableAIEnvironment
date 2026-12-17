@@ -27,12 +27,12 @@ Die ersten Experimente mit verschiedenen \ac{RL} Algorithmen werden anhand des S
 Bei 4 Gewinnt handelt es sich um ein 2-Personen Spiel, bei dem jeder Spieler versucht 4 Marker seiner Farbe in eine Reihe zu bringen, das kann horizontal, vertikal oder diagonal geschehen. Das Ende eines Spiels in der Petting Zoo Umgebung ist in \cref{fig:pettingzoo} abgebildet.
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.7\textwidth]{classic_connect_four.png}
+  \includegraphics[width=0.7\textwidth]{connect_four.png}
   \caption[4 Gewinnt]{4 Gewinnt aus der Petting Zoo Umgebung \cite{4gewinntPZ}.}
   \label{fig:pettingzoo}
 \end{figure}
 
-Die Umgebung umfasst ein 7x4 Gitter, bei dem die Spieler abwechselnd eine Spalte auswählen, in das ein Marker ihrer Farbe platziert wird. Der Marker fällt auf den untersten freien Slot und eine volle Spalte ist nicht auswählbar. Die Umgebung verhindert illegale Züge und erkennt, wenn einer der beiden Spieler gewonnen hat oder das Spiel endet, weil kein freies Feld verfügbar ist und kein Spieler gewonnen hat. \cite{4gewinntPZ}
+Die Umgebung umfasst ein 7x4 Gitter, bei dem die Spieler abwechselnd eine Spalte auswählen, in das ein Marker ihrer Farbe platziert wird. Der Marker fällt auf den untersten freien Slot und eine volle Spalte ist nicht auswählbar. Die Umgebung verhindert illegale Züge und erkennt, wenn einer der beiden Spieler gewonnen hat oder das Spiel endet, weil kein freies Feld verfügbar ist und kein Spieler gewonnen hat. In dem abgebildeten Spiel in \cref{fig:pettingzoo} hat der rote Spieler gewonnen, da dieser in der ersten Spalte von links 4 Marker in eine senkrechte Reihe gebracht hat. \cite{4gewinntPZ}
 
 \subsection{\acl{DQN}}\label{sec:deeq-q-network}
 Lukas
