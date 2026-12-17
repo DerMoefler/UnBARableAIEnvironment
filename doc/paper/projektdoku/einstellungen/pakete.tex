@@ -3,8 +3,11 @@
 % =====================================================================
 
 % ---------------- Sprache & Schrift ----------------------------------
-\usepackage[T1]{fontenc}
-\usepackage[utf8]{inputenc}       % bei LuaLaTeX/XeLaTeX nicht nötig
+\usepackage{iftex}
+\ifPDFTeX                         % nur für pdfLaTeX; unter LuaLaTeX macht T1 aus ß ein SS
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+\fi
 \usepackage[ngerman]{babel}
 \usepackage{lmodern}
 \usepackage{microtype}
