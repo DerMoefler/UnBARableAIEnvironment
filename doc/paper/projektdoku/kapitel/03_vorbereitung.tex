@@ -9,7 +9,7 @@ Der Agent ist ein autonomes System, welcher Entscheidungen trifft, die seine Umg
 Die jeweils gemessenen Zustände der Umgebung werden als Beobachtung oder Observation bezeichnet. Die Umgebung mit der, der Agent interagiert ist das Environment und die Bewertung des Agenten wird als Reward bezeichnet.
 Zu Beginn des Trainings hat ein Agent eine zufällig initialisierte Wertefunktion, die Policy genannt wird, weshalb dieser zunächst durch zufällige Aktionen mit dem Environment interagiert. Mit dem Verlauf des Trainings nimmt die Zufälligkeit der Aktionen ab. 
 Eins der Hauptprobleme von \ac{RL} ist das Problem von \glqq Exploration and Exploitation\grqq{}, oder zu Deutsch \glqq Erkundung und Ausbeutung\grqq{}. Dabei geht es darum, dass der Agent Eingaben tätigt, die ihm Belohnungen bringen und zugleich neue Möglichkeiten ausprobiert, um ein globales Maximum zu finden. Dieses Problem wird durch die korrekte Balance der Trainingsparameter minimiert.
-Das Hauptziel des Agenten besteht darin, dass der kumulierte Reward über ein Training maximiert wird, sodass die Policy Entscheidungen trifft, die einen positiven Effekt auf das Training haben.\cite{ibmRL}
+Das Hauptziel des Agenten besteht darin, dass der kumulierte Reward über ein Training maximiert wird, sodass die Policy Entscheidungen trifft, die den Agenten in einen Zustand bringen, der dem Zielzustand am nächsten kommt. \cite{ibmRL}
 \subsection{Arten von \acl{ML}}\label{sec:arten-von-machine-learning}
 
 \subsubsection{Überwachtes Lernen}\label{sec:ueberwachtes-lernen}
@@ -23,7 +23,17 @@ Halb überwachtes \ac{ML} steht zwischen überwachtem und unüberwachtem \ac{ML}
 
 
 \section{4 Gewinnt}\label{sec:4-gewinnt}
-Lukas
+Die ersten Experimente mit verschiedenen \ac{RL} Algorithmen werden anhand des Spiels 4 Gewinnt durchgeführt. Dabei werden Open Source Ressourcen von der \glqq Farama Foundation\grqq{} verwendet. Diese bietet die \glqq Petting Zoo\grqq{} Umgebung an. Dabei handelt es sich um ein \ac{RL} Environment, welches Schnittstellen anbietet und in das verschiedene Algorithmen eingebunden werden können, die in den folgenden Kapiteln näher erläutert werden. Die untersuchten Algorithmen umfassen \ac{DQN} in \cref{sec:deeq-q-network}, \ac{PPO} in \cref{sec:proximal-policy-optimization} und \ac{MCTS} in \cref{sec:monte-carlo-tree-search}.
+Bei 4 Gewinnt handelt es sich um ein 2-Personen Spiel, bei dem jeder Spieler versucht 4 Marker seiner Farbe in eine Reihe zu bringen, das kann horizontal, vertikal oder diagonal geschehen. Das Ende eines Spiels in der Petting Zoo Umgebung ist in \cref{fig:pettingzoo} abgebildet.
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.7\textwidth]{classic_connect_four.png}
+  \caption[4 Gewinnt]{4 Gewinnt aus der Petting Zoo Umgebung \cite{4gewinntPZ}.}
+  \label{fig:pettingzoo}
+\end{figure}
+
+Die Umgebung umfasst ein 7x4 Gitter, bei dem die Spieler abwechselnd eine Spalte auswählen, in das ein Marker ihrer Farbe platziert wird. Der Marker fällt auf den untersten freien Slot und eine volle Spalte ist nicht auswählbar. Die Umgebung verhindert illegale Züge und erkennt, wenn einer der beiden Spieler gewonnen hat oder das Spiel endet, weil kein freies Feld verfügbar ist und kein Spieler gewonnen hat. \cite{4gewinntPZ}
+
 \subsection{\acl{DQN}}\label{sec:deeq-q-network}
 Lukas
 \subsection{\acl{PPO}}\label{sec:proximal-policy-optimization}
