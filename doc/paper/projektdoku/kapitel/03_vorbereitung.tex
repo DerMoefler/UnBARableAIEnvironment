@@ -52,10 +52,9 @@ Eine große Herausforderung des Projektes ist es die Daten aus dem jeweiligen Sp
 
 Um die Informationen aus dem \ac{GUI} auszulesen gibt es mehrere Möglichkeiten, wie zum Beispiel eine Optical Character Recognition (OCR) in Kombination mit einem Object detection Modell und einem Large Language Model (LLM) wie in \cite{ettifouri2024visual}. Auch einfache pixelfarberkennung mithilfe von OpenCV kann verwendet werden. Im Folgenden haben wir uns nur mit der Object detection auseinandergesetzt, da es vielseitig eingesetzt werden kann (z.B. zum Erkennen von Spielfiguren auf einem Feld).
 
-Eine Objekterkennung lokalisiert und klassifiziert automatisch alle Objekte auf einem Bild. Dafür wird ein \ac{CNN} verwendet bei dem ein Filter mehrere Pixel auf einmal betrachtet und überprüft ob diese ein bestimmtes Muster formen. So können erste Schichten des \ac{CNN} zum Beispiel Linien oder Kanten erkennen, mittlere Schichten einzelne Objektteile oder Formen und tiefere Schichten erkennen dann die ganzen Objekte. Für das Training wird im Normalfall überwachtes-\ac{ML} benutzt (vgl. \cref{sec:ueberwachtes-lernen}). Die Label beschreiben durch die Eckpunkte einer Bounding-Box wo sich das Objekt im Bild befindet und über einen Integer zu welcher Klasse das Objekt gehört. Mit einem YOLO (You Only Look Once) Objekt Erkennungsmodell müssen nur die tieferen Schichten des \ac{CNN} neu trainiert werden, da die ersten Schichten bereits vortrainiert sind.
+Eine Objekterkennung lokalisiert und klassifiziert automatisch alle Objekte auf einem Bild. Dafür wird ein \ac{CNN} verwendet, bei dem Filter mehrere benachbarte Pixel gleichzeitig betrachten und auf bestimmte Muster reagieren. So können die ersten Schichten des \ac{CNN} beispielsweise Linien oder Kanten erkennen, während mittlere Schichten komplexere Formen oder einzelne Objektteile erfassen. Die tieferen Schichten erkennen zunehmend abstrakte Merkmale, die schließlich zur Klassifizierung ganzer Objekte verwendet werden. Für das Training wird im Normalfall überwachtes-\ac{ML} benutzt (vgl. \cref{sec:ueberwachtes-lernen}). Die Label beschreiben durch eine Bounding-Box wo sich das Objekt im Bild befindet und über einen Integer zu welcher Klasse das Objekt gehört. Mit einem YOLO (You Only Look Once) Objekt Erkennungsmodell müssen nur die tieferen Schichten des \ac{CNN} neu trainiert werden, da die ersten Schichten bereits vortrainiert sind.
 
-Die Objekt Erkennung soll ebenfalls in dem Spiel Vier Gewinnt getestet werden. Es sollen die Positionen der gelben/ roten Spielsteine erkannt werden, um dann das Spielfeld als kompakte Eingabe an die \ac{ML}-Modelle zu übergeben. Um die Bilder zu labeln, wurden zuerst Screenshots von unterschiedlichen Spielsituationen des Spiels gemacht. Danach wurden die Bilder mithilfe von Roboflow gelabelt (vlg. \cref{roboflow}).
-
+Die Objekt Erkennung soll ebenfalls in dem Spiel Vier Gewinnt getestet werden. Es sollen die Positionen der gelben/ roten Spielsteine erkannt werden, um dann das Spielfeld als kompakte Eingabe an die \ac{ML}-Modelle zu übergeben. Um die Bilder zu labeln, wurden zuerst Screenshots von unterschiedlichen Spielsituationen des Spiels gemacht. Danach wurden die Bilder mithilfe von Roboflow gelabelt (vlg. \cref{fig:roboflow}). Roboflow bietet die Möglichkeit, Bounding-Boxes per \ac{GUI} zu zeichnen und auch automatisiert zeichnen zu lassen. Dabei wurde, wie beim Halb-überwachtem \ac{ML} (vgl. \cref{sec:halb-ueberwachtes-lernen}), ein Objekt Detektionsmodell auf Grundlage von 10 gelabelten Bildern trainiert. Die restlichen 100 Bilder wurden von diesem Objekt Detektionsmodell vorgelabelt und danach vom Entwickler überprüft.
 
 \begin{figure}[H]
   \centering
@@ -63,6 +62,60 @@ Die Objekt Erkennung soll ebenfalls in dem Spiel Vier Gewinnt getestet werden. E
   \caption[Roboflow Oberfläche]{Benutzeroberfläche von Roboflow zum labeln der Screenshots \cite{roboflow}}
   \label{fig:roboflow}
 \end{figure}
+
+Für das Training wurde dann ein vortrainiertes YOLO11 Nano Modell verwendet und die Python library Ultralytics mit der sich YOLO Modelle einfach laden und weitertrainieren lassen. Die finale Validierungsausgabe des Trainings sieht man hier:
+
+\begin{lstlisting}[caption={Training finale Terminal Ausgabe}, label={lst:trainingobjectdetect}]
+Ultralytics 8.4.11  Python-3.11.14 torch-2.10.0+cpu CPU (12th Gen Intel Core i7-12700H)
+YOLO11n summary (fused): 101 layers, 2,582,542 parameters, 0 gradients, 6.3 GFLOPs
+Class  Images  Instances  Box(P  R  mAP50  mAP50-95): 100%  1/1 1.4s/it 1.4s
+  all  10      270        0.998  1  0.995  0.874
+black  10      133        0.998  1  0.995  0.787
+  red  10      137        0.998  1  0.995  0.961
+Speed: 1.0ms preprocess, 118.9ms inference, 0.0ms loss, 8.4ms postprocess per image
+\end{lstlisting}
+
+Die Hauptkennwerte sind die Precision (vgl. \enquote{P} in \cref{lst:trainingobjectdetect}), die angibt wieviele der erkannten Objekte tatsächlich richtig sind und der Recall (vgl. \enquote{R} in \cref{lst:trainingobjectdetect}), der aussagt wieviele der tatsächlich vorhandenen Objekte auch erkannt wurden. Man sieht dass die Objekterkennung sehr gut abgeschnitten hat und alle tatsächlich vorhandenen Objekte erkannt wurden. 
+
+Durch die Postionen der Bounding Boxes und der Klassen der Objekte, kann aus der Ausgabe des Objekt Detektionsmodells leicht eine Observation für die \ac{ML}-Modelle generiert werden. Zum Beispiel wird der Spielzustand in \cref{fig:objectdetect} in die Observation in \cref{lst:observation} umgewandelt. Dabei gilt: [0, 0] = Leeres Feld; [1, 0] = Roter Stein; [0, 1] = Schwarzer Stein. Die Action Mask zeigt die Spalten an in die noch ein Stein gespielt werden kann.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\textwidth]{AusgabeObjectDetect.png}
+  \caption[Ausgabe der Objekt Erkennung]{Ausgabe der Objekt Erkennung des Vier Gewinnt Zustandes}
+  \label{fig:objectdetect}
+\end{figure}
+
+\begin{lstlisting}[language=Python, caption={Observation Ausgabe zum Spielzustand in \cref{fig:objectdetect}}, label={lst:observation}]
+observation = {
+    "observation": np.array([
+        # Zeile 0 (oben)
+        [[0,0], [0,1], [0,0], [0,0], [1,0], [0,0], [0,0]],
+
+        # Zeile 1
+        [[0,0], [0,1], [0,1], [0,0], [1,0], [1,0], [0,0]],
+
+        # Zeile 2
+        [[0,1], [1,0], [1,0], [0,0], [1,0], [0,1], [0,0]],
+
+        # Zeile 3
+        [[1,0], [0,1], [0,1], [0,0], [1,0], [1,0], [0,0]],
+
+        # Zeile 4
+        [[0,1], [0,1], [0,1], [1,0], [0,1], [1,0], [0,0]],
+
+        # Zeile 5 (unten)
+        [[0,1], [0,1], [1,0], [1,0], [1,0], [0,1], [1,0]]
+    ], dtype=np.int8),
+
+    "action_mask": np.array(
+        [1, 0, 1, 1, 0, 1, 1],
+        dtype=np.int8
+    )
+}
+\end{lstlisting}
+
+Im weiteren Verlauf des Projektes ist das Auslesen des \ac{GUI}, trotz des erfolgreichen Tests nicht mehr zum Einsatz gekommen, da sich für ein Spiel entschieden wurde, welches eine offene \ac{API} hat.
 
 \section{Wahl des Spiels}\label{sec:wahl-des-spiels}
 Lennart
