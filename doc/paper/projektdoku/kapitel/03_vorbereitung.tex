@@ -68,7 +68,7 @@ Das \ac{RTS}-Genre umfasst prinzipiell viele breit gefächerte Möglichkeiten, e
 Unter anderem ist z.B. die Auswahl der Art der eigenen Einheiten abhängig von der des Gegners sowie der Karte, auf welcher das Spiel ausgetragen wird, sodass sich gemeinsam mit den vorher genannten Punkten die Möglichkeit für viele verschiedene strategische Entscheidungen ergibt.
 Diese Vielzahl von Elementen kann natürlich gleichermaßen dazu führen, dass der Initialaufwand eine KI für das gesamte Spiel zu trainieren deutlich zu hoch ist.
 Der Vorteil eines \ac{RTS} für \ac{ML} besteht jedoch darin, dass eine \ac{KI} für eine bestimmte Teilaufgabe trainiert werden kann.
-Der Spielehersteller Blizzard, Entwickler des \ac{RTS} Starcraft II \cite{starcraft2}, definiert in einem Blogpost \cite{blizzard2010macro} die Begriffe Macro und Micro, welche die Kurzform von Macro- bzw. Micromanagement sind.
+Der Spielehersteller Blizzard, Entwickler des \ac{RTS} StarCraft II \cite{starcraft2}, definiert in einem Blogpost \cite{blizzard2010macro} die Begriffe Macro und Micro, welche die Kurzform von Macro- bzw. Micromanagement sind.
 Macromanagement bezieht sich dabei auf die Koordination übergeordneter Spielelemente wie das erwähnte Ressourcenmanagement, während Micromanagement in einem bestimmten Teilgebiet wie der Truppenkoordination stattfindet.
 Da Macro und Micro prinzipiell isoliert betrachtet werden könnten, bietet \ac{BAR} die Möglichkeit, eine \ac{KI} nur für einen reduzierten Teil des Spiels zu trainieren, und andere Aspekte nicht zu betrachten bzw. durch Algorithmen zu übernehmen.
 
@@ -81,3 +81,24 @@ Das Spiel liefert zwar eine einfachere \ac{KI} (die SimpleAI) und eine komplexer
 Diese könnten jedoch potenziell als Trainingsgegner dienen.
 
 Unter Berücksichtigung der genannten Aspekte und des Ausschlusses der in den vorherigen Kapiteln genannten Spiele wird final \acl{BAR} als Spiel ausgewählt, für welches in diesem Projekt eine \ac{KI} trainiert werden soll.
+
+\section{Vergleichbare Arbeiten}
+Obwohl es wie im vorangegangenen Kapitel dargestellt keine bestehende \ac{KI} für \acl{BAR} bekannt ist, gibt es dennoch vergleichbare Spiele wie das genannte StarCraft II. 
+Für dieses Spiel gibt es hingegen \ac{KI}-Ansätze. 
+Google DeepMind hat 2019 ihre \ac{KI} \textit{Alphastar} vorgestellt, welche gegen den professionellen StarCraft II Spieler \textit{MaNa} 5-0 gewann \cite{alphastarBlog}. 
+Die Entwicklung von Alphastar wird in der Quelle \cite{alphastarPaper} beschrieben und ein Teil des verwendeten Codes (laut README die generelle Architektur und Daten-Reader sowie Offline-Trainings- und Evaluationsskripte) wurde auf Github veröffentlicht \cite{alphastarRepo}.
+Den Quellen (z.B. \cite{alphastarBlog}) ist zu entnehmen, dass eine Multi-Agenten-Liga verwendet wurde, welche 14 Tage lang lief und 16 \acp{TPU} für jeden Agenten nutzte. 
+Diese Rechenkapazität übersteigt die im Projekt gegebenen Möglichkeiten, sodass eine \ac{KI} mit der Komplexität von Alphastar unrealistisch ist.
+Es wird im Alphastar-Repo \cite{alphastarRepo} explizit auf PySC2 \cite{pysc2Repo} verwiesen, für welches in Quelle \cite{pysc2Paper} ebenfalls eine wissenschaftliche Arbeit vorliegt.
+Dabei handelt es sich im Prinzip um eine Umgebung, in der StarCraft II \acp{KI} trainiert werden können.
+Die grundlegende Idee dahinter wird in Kapitel \ref{chap:aufbau-einer-trainingsumgebung} aufgegriffen.
+
+Ein weiterer, generellerer Ansatz stellt Quelle \cite{mappoPaper} dar, in welchem \ac{MAPPO} als Algorithmus vorgestellt wird. 
+Der Code ist auf Github verfügbar \cite{mappoRepo}.
+Im Prinzip wird \ac{MAPPO} hier auf verschiedene Szenarien angewandt, unter anderem auf \ac{SMAC}.
+Bei \ac{SMAC} handelt es sich im Prinzip um eine Trainingsumgebung, in der zwei vordefinierte Armeen gegeneinander antreten können.
+Der Fokus von \ac{SMAC} liegt dabei explizit auf dem Micromanagement der Einheiten \cite{smacPaper}.
+Der Code ist öffentlich auf Github \cite{smacRepo}.
+Das \ac{MAPPO}-Repository \cite{mappoRepo} unterstützt dabei ebenfalls das neuere \ac{SMAC}v2, für das erneut eine Arbeit \cite{smacv2Paper} sowie ein Repository auf Github \cite{smacv2Repo} bestehen.
+
+Die beiden grundlegenden Ideen, die diesen Quellen entnommen werden können, sind im Prinzip der Algorithmus, welcher in Kapitel \ref{chap:training} genauer aufgegriffen wird, und die, bereits in Kapitel \ref{sec:beyond-all-reason} angesprochene, Reduktion des Spiels (hier spezifisch auf Micromanagement der Einheiten).
