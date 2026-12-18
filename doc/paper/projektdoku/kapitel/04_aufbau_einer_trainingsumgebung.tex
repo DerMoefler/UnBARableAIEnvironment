@@ -43,4 +43,22 @@ Die Schleife des Environments ist in \cref{fig:envloop} abgebildet. Jede Environ
 \section{Synchronisation}\label{sec:synchronisation}
 Dorian
 \section{Shared-Memory}\label{sec:shared-memory}
-Ron
+Shared-Memory ist grundsätzlich einer der schnellsten \ac{IPC}-Methoden, bei dem sich zwei Prozesse denselben Arbeitsspeicher-Bereich teilen.
+Die Notwendigkeit von Shared-Memory ergibt sich daraus, dass jeder Prozess vom Betriebssystem einen eigenen, virtuellen Speicherbereich erhält \cite{GIT}. 
+Dieser virtuelle Speicherbereich wird dabei von der \ac{MMU}, welche die virtuellen Adressen in die physischen Adressen übersetzt \cite{GIT}.
+Dabei ist nicht garantiert, dass die Adressen, welche sequentiell im virtuellen Speicher erscheinen, auch sequentiell im physischen Speicher liegen \cite{GIT}.
+Damit zwei Prozesse dennoch denselben Speicherbereich nutzen können, existiert das Konzept des Shared-Memory, bei dem der Betriebssystem-Kernel einen Speicherbereich reserviert, welcher über entsprechende Systemaufrufe erzeugt, gelöscht und von einzelnen Prozessen in den eigenen virtuellen Speicher abgebildet werden können.
+
+Somit befindet sich das Shared-Memory an unterschiedlichen Stellen im virtuellen Speicherbereich der nutzenden Prozesse, obwohl sie auf denselben physischen Speicher zugreifen und diesen somit teilen können.
+Unter Linux liegt eine Implementierung des \ac{POSIX} Shared-Memory vor, dessen Dokumentation in den Linux-Mangpages in Quelle \cite{linuxShmPosix} zu finden ist.
+
+In den Boost-C++-Bibliotheken gibt es als Teil des Moduls Boost.Interprocess \cite{boostInterprocess} eine Implementierung zur einfacheren Nutzung von Shared-Memory \cite{boostInterprocessMappedRegion}.
+Quelle \cite{boostInterprocessMappedRegion} implementiert dabei jedoch nur eine simple Abstraktionsschicht, sodass das genannte \ac{POSIX} Shared-Memory nicht über die direkten Systemaufrufe genutzt würde und somit eine höhere Portabilität bestünde.
+Darüber hinaus werden jedoch weitere Mechanismen in Boost.Interprocess zur Verfügung gestellt wie z.B. Allocator \cite{boostInterprocess}.
+
+Unter der Annahme, eine eigene Implementierung auf Basis des \ac{POSIX} Shared-Memory unter Linux sei realistisch und stelle darüber hinaus einen interessante zu untersuchenden Teilaspekt dar, sowie unzureichender Auseinandersetzung mit Boost.Interprocess bzw. weiteren möglichen Methoden wurde sich dazu entschieden, einen eigenen Shared-Memory Mechanismus zum Datenaustausch zu implementieren.
+Diese Entscheidung wird im Kapitel \ref{sec:reflexion} genauer betrachtet und reflektiert.
+Die folgenden Unterkapitel legen dar, wie die eigene Implementierung des Shared-Memory ausfällt.
+
+
+
