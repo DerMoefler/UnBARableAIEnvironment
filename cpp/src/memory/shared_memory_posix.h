@@ -31,8 +31,8 @@ namespace memory {
  * \todo There seems to be an out of bounds access problem when using c_contiguous_segments = 2 in
  * shared_memory_test
  *
- * People seem to prefer POSIX shared memory over system V's, which is used by \ref
- * SharedMemoryUnix.
+ * People seem to prefer POSIX shared memory over system V's, which would be used by a
+ * SharedMemoryUnix class.
  * \todo Refactor into two classes, one for managing segments and one for the actual posix backend.
  */
 class SharedMemoryPosix {

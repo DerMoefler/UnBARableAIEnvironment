@@ -53,7 +53,56 @@ Ein wichtiger Bestandteil von \ac{PPO} ist die Kombination aus einer Policy und 
 Das Besondere an \ac{PPO} ist die Begrenzung der Änderungen an der Policy während des Trainings. Dafür wird ein sogenanntes Clipping-Verfahren verwendet. Dieses begrenzt den Einfluss zu großer Änderungen der Aktionswahrscheinlichkeiten bei einer Aktualisierung der Policy. Dadurch sollen zu starke Änderungen und damit verbundene Leistungseinbrüche vermieden werden. \cite{schulman2017ppo,stableBaselinesPPO}
 
 \subsection{\acl{MCTS}}\label{sec:monte-carlo-tree-search}
-Ron
+\ac{MCTS} ist der letzte der angewandten Algorithmen.
+Da \ac{MCTS} über das Kapitel \ref{chap:vorbereitung} keine weitere Relevanz besitzt, folgt hier nur eine oberflächliche Erklärung.
+
+Bei \ac{MCTS} handelt es sich grundlegend um eine statistikbasierte Baumsuche ohne die Notwendigkeit der Verwendung eines neuronalen Netzes.
+Zunächst wird daher klassisches \ac{MCTS} erklärt.
+Abbildung \ref{fig:mcts} stellt die vier Phasen des Algorithmus dar. 
+Die Erklärungen basieren auf den Quellen \cite{geeksforgeeks2026mcts} und \cite{shinde2024alphazero}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1\textwidth]{mcts.png}
+  \caption[MCTS]{Die Vier-Phasen von \ac{MCTS} \cite{geeksforgeeks2026mcts}}
+  \label{fig:mcts}
+\end{figure}
+
+In der Selektionsphase wird zunächst anhand einer Heuristik, der bisher erkundeten Knoten ein nicht-terminales Blatt ausgewählt.
+In der Expansionsphase werden an das Blatt nun alle weiteren möglichen Knoten hinzugefügt und ihre Bewertung initialisiert.
+Hier könnte statt allen Knoten stattdessen auch nur ein Knoten hinzugefügt werden.
+In der folgenden Simulationsphase wird der beste Knoten ausgewählt und, sofern er nicht terminal ist, zufällige Züge gespielt, bis ein terminaler Zustand erreicht wird.
+In der letzten Phase der Backpropagation wird der Reward (+1 gewonnen / -1 verloren) nach oben propagiert.
+Im Prinzip speichert jeder Knoten, wie oft er besucht wurde und das durchschnittliche Ergebnis (also wie oft relativ gewonnen wurde, ein Wert von -1 bis 1).
+Die in der Selektionsphase verwendete Heuristik berücksichtigt dabei sowohl den durchschnittlichen Reward, sodass Züge mit höherem Reward öfter gespielt werden (Exploitation), als auch die Anzahl der Besuche des Zustands, sodass selten erkundete Züge erneut erkundet werden (Exploration).
+Somit wird sichergestellt, dass prinzipiell gute Züge, welche jedoch zufällig zu einer Niederlage geführt werden, akkurat bewertet werden.
+Für eine unendliche Wiederholung des Algorithmus strebt der in der \ac{MCTS} erkundete Subbaum gegen den realen Baum des gesamten Spiels.
+
+\ac{MCTS} wurde 2017 von DeepMind verwendet, um eine \ac{KI} \textit{AlphaGo} für das Spiel Go zu entwickeln, wozu eine wissenschaftliche Arbeit \cite{silver2017masteringgo} existiert.
+In dieser wird der beschriebene, klassische \ac{MCTS} Ansatz um ein neuronales Netz ergänzt.
+Diese hat dabei ein Policy-Head, welche die Heuristik der Selektionsphase übernimmt.
+Darüber hinaus besteht ein Value-Head, welcher in der vorherigen Simulationsphase nun anstelle zufälliger Züge direkt den erwarteten Reward jedes Zuges schätzt und basierend darauf auswählt und die Backpropagation durchführt.
+Durch diese Erweiterung gelang es AlphaGo die besten Go-Spieler der Welt zu schlagen.
+
+Konkret wurde als Teil des Projekts zunächst nur die klassische Implementierung von \ac{MCTS} für 4 Gewinnt umgesetzt, welche bereits besser als die vorgestellten Algorithmen DQN und PPO abschnitt.
+Zum Vortrag aus Quelle \cite{shinde2024alphazero} existiert jedoch ein Repository, welches auf Github verfügbar ist \cite{shinde2024c4a0}.
+Erwähnt sei an dieser Stelle, dass zum Zeitpunkt der Betrachtung von \ac{MCTS} der neuste Commit derjenige mit dem Hash \textit{49cb6584} war und sich das Repository seitdem stark verändert hat. Die Abbildung \ref{fig:c4a0} stammt aus diesem Commit und stellt die Ergebnisse von Shindes Implementierung dar.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1\textwidth]{c4a0.png}
+  \caption[c4a0]{Ergebnisse von Advait Shindes \ac{MCTS} Implementierung mit \acs{NN} \cite{shinde2024c4a0}}
+  \label{fig:c4a0}
+\end{figure}
+
+Bei 4 Gewinnt handelt es sich um ein gelöstes Spiel, das heißt es kann algorithmisch der beste Zug berechnet werden. 
+Die Prozentzahl der ausgewählten Züge durch die Implementierung, welche optimal sind, sind in der vorangegangenen Abbildung grün.
+Laut eigenen Angaben werden die 9 Generationen in ca. 15 Minuten auf einer RTX3090 trainiert \cite{shinde2024c4a0}.
+Aufgrund der Leistung von klassischem \ac{MCTS} wurde diese Lösung nicht ebenfalls selbst implementiert und lediglich zur späteren Einordnung nachvollzogen.
+
+Abschließend lässt sich herausstellen, dass \ac{MCTS} seine Anwendung für das Projekt bei zugbasierten Spielen wie 4 Gewinnt, Schach, Go, Kartenspielen etc. finden würde.
+Darüber hinaus kann es mit der Erweiterung um ein neuronales Netz wie z.B. bei AlphaGo verwendet werden, um eine \ac{KI} zu entwickeln, welche besser als professionelle Spieler abschneidet.
+
 \subsection{Bilderkennung}\label{sec:bilderkennung}
 Eine große Herausforderung des Projektes ist es die Daten aus dem jeweiligen Spiel zu unserem \ac{ML}-Modell zu bekommen. In vielen Spielen gibt es kein offenes \ac{API} mit dem Daten direkt aus dem Spiel gelesen werden können. Bei diesen Spielen ist die alternative eine Erkennung des \ac{GUI} des Spiels. Das \ac{GUI} enthält alle relevanten Informationen die ein Spieler benötigt. 
 
