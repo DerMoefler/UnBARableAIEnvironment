@@ -4,11 +4,14 @@ In diesem Kapitel werden theoretische und praktische Grundlagen erklärt, die f�
 \section{Grundlagen}\label{sec:grundlagen}
 Im Folgenden werden die theoretischen Grundlagen von \ac{RL} und anderen \ac{ML}-Arten erklärt. Diese \ac{ML} Algorithmen trainieren ein \ac{NN} welches in dieser Arbeit nicht genauer erläutert wird.
 \subsection{\acl{RL}}\label{sec:reinforcement-learning}
-\ac{RL} ist ein Konzept des maschinellen Lernens. Dieser umfasst mehrere Einzelteile, darunter der Agent, welcher die Entscheidungen trifft, seine Umgebung, die beobachtet wird und die äußere Vorgabe, die einen gewünschten Zustand vorgibt und den aktuellen Zustand bewertet.
-Der Agent ist ein autonomes System, welcher Entscheidungen trifft, die seine Umgebung beeinflussen. Dabei werden die Entscheidungen ohne Beeinflussung eines externen Benutzers getroffen. Es entsteht eine wiederholende Datenfolge, bei dem der Zustand der Umgebung gemessen wird, daraus wird vom Agenten eine Aktion getroffen und basierend auf der Aktion verändert sich die Umgebung. Je nachdem, ob die Umgebung sich positiv oder negativ für das vorgegebene Ziel verändert, wird der Agent belohnt oder bestraft. 
+\acl{RL} ist ein Konzept des maschinellen Lernens. Dieser umfasst mehrere Einzelteile, darunter den Agenten, welcher die Entscheidungen trifft, seine Umgebung, die beobachtet wird und die äußere Vorgabe, die einen gewünschten Zustand vorgibt und den aktuellen Zustand bewertet.
+Der Agent ist ein autonomes System, welcher Entscheidungen trifft, die seine Umgebung beeinflussen. Dabei werden die Entscheidungen ohne Beeinflussung eines externen Benutzers getroffen. Der Agent kann verschiedene Formen haben, wie eine Tabelle oder ein neuronales Netz (siehe \cref{sec:deeq-q-network}). Der Agent ist der Teil, welcher die Entscheidungen berechnet.
+
+Es entsteht eine wiederholende Datenfolge, bei dem der Zustand der Umgebung gemessen wird, daraus wird vom Agenten eine Aktion getroffen und basierend auf der Aktion verändert sich die Umgebung. Je nachdem, ob die Umgebung sich positiv oder negativ für das vorgegebene Ziel verändert, wird der Agent belohnt oder bestraft. 
 Die jeweils gemessenen Zustände der Umgebung werden als Beobachtung oder Observation bezeichnet. Die Umgebung mit der, der Agent interagiert ist das Environment und die Bewertung des Agenten wird als Reward bezeichnet.
-Zu Beginn des Trainings hat ein Agent eine zufällig initialisierte Wertefunktion, die Policy genannt wird, weshalb dieser zunächst durch zufällige Aktionen mit dem Environment interagiert. Mit dem Verlauf des Trainings nimmt die Zufälligkeit der Aktionen ab. 
-Eins der Hauptprobleme von \ac{RL} ist das Problem von \glqq Exploration and Exploitation\grqq{}, oder zu Deutsch \glqq Erkundung und Ausbeutung\grqq{}. Dabei geht es darum, dass der Agent Eingaben tätigt, die ihm Belohnungen bringen und zugleich neue Möglichkeiten ausprobiert, um ein globales Maximum zu finden. Dieses Problem wird durch die korrekte Balance der Trainingsparameter minimiert.
+
+Zu Beginn des Trainings hat ein Agent eine zufällig initialisierte Wertefunktion, die Policy genannt wird, weshalb dieser zunächst durch zufällige Aktionen mit dem Environment interagiert. Mit dem Verlauf des Trainings nimmt die Zufälligkeit der Aktionen ab.
+Eins der Hauptprobleme von \ac{RL} ist das Problem von \glqq Exploration and Exploitation\grqq{}, oder zu Deutsch \glqq Erkundung und Ausbeutung\grqq{}. Dabei geht es darum, dass der Agent einen Mittelweg findet und Eingaben tätigt, die ihm sowohl Belohnungen bringen als auch neue Möglichkeiten ausprobiert, um ein globales Maximum zu finden. Dieses Problem wird durch die korrekte Balance der Trainingsparameter minimiert.
 Das Hauptziel des Agenten besteht darin, dass der kumulierte Reward über ein Training maximiert wird, sodass die Policy Entscheidungen trifft, die den Agenten in einen Zustand bringen, der dem Zielzustand am nächsten kommt. \cite{ibmRL}
 \subsection{Arten von \acl{ML}}\label{sec:arten-von-machine-learning}
 
@@ -23,21 +26,23 @@ Halb überwachtes \ac{ML} steht zwischen überwachtem und unüberwachtem \ac{ML}
 
 
 \section{4 Gewinnt}\label{sec:4-gewinnt}
-Die ersten Experimente mit verschiedenen \ac{RL} Algorithmen werden anhand des Spiels 4 Gewinnt durchgeführt. Dabei werden Open Source Ressourcen von der \glqq Farama Foundation\grqq{} verwendet. Diese bietet die \glqq Petting Zoo\grqq{} Umgebung an. Dabei handelt es sich um ein \ac{RL} Environment, welches Schnittstellen anbietet und in das verschiedene Algorithmen eingebunden werden können, die in den folgenden Kapiteln näher erläutert werden. Die untersuchten Algorithmen umfassen \ac{DQN} in \cref{sec:deeq-q-network}, \ac{PPO} in \cref{sec:proximal-policy-optimization} und \ac{MCTS} in \cref{sec:monte-carlo-tree-search}.
+Die ersten Experimente mit verschiedenen \acl{RL} Algorithmen werden anhand des Spiels 4 Gewinnt durchgeführt. Dabei wurde eine  Open Source Ressource von der \glqq Farama Foundation\grqq{} verwendet. Diese bietet die \glqq Petting Zoo\grqq{} Umgebung an. Dabei handelt es sich um ein \ac{RL} Environment, welches Schnittstellen anbietet und in das verschiedene Algorithmen eingebunden werden können, die in den folgenden Kapiteln näher erläutert werden. Die untersuchten Algorithmen umfassen \ac{DQN} in \cref{sec:deeq-q-network}, \ac{PPO} in \cref{sec:proximal-policy-optimization} und \ac{MCTS} in \cref{sec:monte-carlo-tree-search}.
+
 Bei 4 Gewinnt handelt es sich um ein 2-Personen Spiel, bei dem jeder Spieler versucht 4 Marker seiner Farbe in eine Reihe zu bringen, das kann horizontal, vertikal oder diagonal geschehen. Das Ende eines Spiels in der Petting Zoo Umgebung ist in \cref{fig:pettingzoo} abgebildet.
-\begin{figure}[htbp]
+\begin{figure}[H]
   \centering
   \includegraphics[width=0.7\textwidth]{connect_four.png}
-  \caption[4 Gewinnt]{4 Gewinnt aus der Petting Zoo Umgebung \cite{4gewinntPZ}}
-  \label{fig:pettingzoo}
+  \caption[4 Gewinnt]{4 Gewinnt aus der Petting Zoo Umgebung \cite{4gewinntPZ}}\label{fig:pettingzooc4}
 \end{figure}
 
-Die Umgebung umfasst ein 7x4 Gitter, bei dem die Spieler abwechselnd eine Spalte auswählen, in das ein Marker ihrer Farbe platziert wird. Der Marker fällt auf den untersten freien Slot und eine volle Spalte ist nicht auswählbar. Die Umgebung verhindert illegale Züge und erkennt, wenn einer der beiden Spieler gewonnen hat oder das Spiel endet, weil kein freies Feld verfügbar ist und kein Spieler gewonnen hat. In dem abgebildeten Spiel in \cref{fig:pettingzoo} hat der rote Spieler gewonnen, da dieser in der ersten Spalte von links 4 Marker in eine senkrechte Reihe gebracht hat. \cite{4gewinntPZ}
+Die Umgebung umfasst ein 6x7 Gitter, bei dem die Spieler abwechselnd eine Spalte auswählen, in das ein Marker ihrer Farbe platziert wird. Der Marker fällt auf den untersten freien Slot und eine volle Spalte ist nicht auswählbar. Die Umgebung verhindert illegale Züge und erkennt, wenn einer der beiden Spieler gewonnen hat oder das Spiel endet, weil kein freies Feld verfügbar ist und kein Spieler gewonnen hat. In dem abgebildeten Spiel in \cref{fig:pettingzooc4} hat der rote Spieler gewonnen, da dieser in der ersten Spalte von links 4 Marker in eine senkrechte Reihe gebracht hat. \cite{4gewinntPZ}
 
 \subsection{\acl{DQN}}\label{sec:deeq-q-network}
-Unter den angewendeten Algorithmen befindet sich \ac{DQN}, welcher ein \ac{RL} Algorithmus ist. \ac{DQN} ist eine Erweiterung des Algorithmus Q-Learning. Beide Algorithmen handeln nach dem Prinzip aus \cref{sec:reinforcement-learning}. Zusammengefasst bedeutet dies, dass der Agent den Zustand seiner Umgebung aufnimmt, daraufhin eine Aktion mit einer gewissen Zufälligkeit auswählt und die Folgen seiner Aktion bewertet werden.
-Für ein simpleres Verständnis wird zunächst Q-Learning erklärt. Bei Q Learning wird für jede mögliche Aktion in einem Zustand ein Wert gespeichert, der die Qualität dieser Aktion in diesem Zustand beschreibt. Dieser Wert wird Q-Wert genannt. Der Agent wählt dann die Aktion mit dem höchsten Q-Wert aus. Nach jeder Aktion wird der Q-Wert aktualisiert, sodass er den neuen Zustand und den erhaltenen Reward berücksichtigt. Die Q-Werte werden in einem Q-Table gespeichert. Aus diesem Grund eignet sich der Algorithmus nur bei kleinen Zustandsräumen mit wenig möglichen Aktionen und diskreten Zuständen. Bei dem Spiel 4 Gewinnt sind mit dem in \cref{sec:4-gewinnt} festgelegten Spielregeln 4,5 Billionen Spielzustände möglich \cite{4gewinnt}, daher ist Q-Learning nicht zielführend.
-Der Unterschied von \ac{DQN} zu Q-Learning ist, dass der Q-Table durch zwei neuronale Netze ersetzt wird. Dadurch ist die zu speichernde Datenmenge weniger von der Anzahl der möglichen Zustände abhängig. Zudem ist es möglich den Algorithmus auf Systeme anzuwenden, die indiskret sind. Der Grund für mehrere neuronale Netze besteht darin, dass das zweite Netz das Training stabilisiert. Während das Policy-Netz die Policy anwendet, um von einem Zustand die optimale Aktion auszuwählen und sich selbst über backpropagation aktualisiert, behält das Target-Netz einen gewissen Zustand des Policy-Netzes fest und kopiert dessen Parameter zyklisch. \cite{qlearning}
+Unter den angewendeten Algorithmen befindet sich \acl{DQN}, welcher ein \ac{RL} Algorithmus ist. \ac{DQN} ist eine Erweiterung des Algorithmus Q-Learning. Beide Algorithmen handeln nach dem Prinzip aus \cref{sec:reinforcement-learning}. Zusammengefasst bedeutet dies, dass der Agent den Zustand seiner Umgebung aufnimmt, daraufhin eine Aktion mit einer gewissen Zufälligkeit auswählt und die Folgen seiner Aktion bewertet werden.
+
+Für ein simpleres Verständnis wird zunächst Q-Learning erklärt. Bei Q Learning wird für jede mögliche Aktion in einem Zustand ein Wert gespeichert, der die Qualität dieser Aktion in diesem Zustand beschreibt. Dieser Wert wird Q-Wert genannt. Der Agent wählt dann die Aktion mit dem höchsten Q-Wert aus. Nach jeder Aktion wird der Q-Wert aktualisiert, sodass er den neuen Zustand und den erhaltenen Reward berücksichtigt. Die Q-Werte werden in einem Q-Table gespeichert. Aus diesem Grund eignet sich der Algorithmus nur bei kleinen Zustandsräumen mit wenig möglichen Aktionen und diskreten Zuständen. Bei dem Spiel 4 Gewinnt sind mit dem in \cref{sec:4-gewinnt} festgelegten Spielregeln ungefähr 4,5 Billionen Spielzustände möglich \cite{4gewinnt}, daher ist Q-Learning nicht zielführend.
+
+Der Unterschied von \ac{DQN} zu Q-Learning ist, dass der Q-Table durch zwei neuronale Netze ersetzt wird. Dadurch ist die zu speichernde Datenmenge weniger von der Anzahl der möglichen Zustände abhängig. Zudem ist es möglich den Algorithmus auf Systeme anzuwenden, die indiskret sind. Der Grund für mehrere neuronale Netze besteht darin, dass das zweite Netz das Training stabilisiert. Während das Policy-Netz die Policy anwendet, um von einem Zustand die optimale Aktion auszuwählen und sich selbst über Backpropagation aktualisiert, behält das Target-Netz einen Zustand des Policy-Netzes fest und kopiert dessen Parameter zyklisch. \cite{qlearning}
 \subsection{\acl{PPO}}\label{sec:proximal-policy-optimization}
 Lennart
 \subsection{\acl{MCTS}}\label{sec:monte-carlo-tree-search}
@@ -45,7 +50,7 @@ Ron
 \subsection{Bilderkennung}\label{sec:bilderkennung}
 Dorian
 
-\begin{figure}[htbp]
+\begin{figure}[H]
   \centering
   \includegraphics[width=0.7\textwidth]{Roboflow.png}
   \caption[Roboflow Oberfläche]{Benutzeroberfläche von Roboflow zum labeln der Screenshots \cite{roboflow}}
@@ -57,9 +62,12 @@ Lennart
 \subsection{Pokémon Showdown}\label{sec:pokemon-showdown}
 Lennart
 \subsection{Super Smash Bros Melee}\label{sec:smash}
-Das Spiel Super Smash Bros Melee ist ein Kampfspiel, welches 2002 von der Firma Nintendo für den Nintendo Gamecube veröffentlicht wurde. \cite{ssbm} Dabei treten bis zu vier Gegner in einer 2 dimensionalen Arena gegeneinander an. Jeder Spieler kann einen von 25 Charakteren auswählen, bei dem jeder einzelne einen eigenen Move-Pool und spezielle Gimmicks besitzt. Das Spiel hat 24 Jahre nach Release weiterhin eine Online Präsenz durch Turniere und Emulatoren, wie dem Dolphin-Emulator. 
-Das Ziel des Spiel ist es den Gegner kampfunfähig zu machen, was auf zwei Wegen möglich ist. Zum einen kann der Gegner von der schwebenden Platform des Spiels befördert werden und darin gehindert werden diese wieder zu betreten oder dem Gegner wird genügend Schaden zugefügt, dass dieser aus dem Sichtfeld befördert wird.
-Das Spiel hat drei Vorteile, die es für die Entwicklung einer \ac{KI} interessant machen. Zum einen ist das Spiel sehr komplex und bietet viele Möglichkeiten, eine \ac{KI} zu trainieren. Des Weiteren gibt es ein Diet-Melee Modus, bei dem der grafische Aufwand des Spiels stark verringert wird. Hinzu kommt, dass es die Python Open Source Bibliotheken, Dolphin Memory Engine und libmelee gibt. Die Dolphin Memory Engine kann Speicheradressen auslesen, die von dem Dolphin-Emulator verwendet werden um Position, Schaden und den aktuellen Frame eines Charakters auslesen kann. Die Bibliothek libmelee ermöglicht direkte Eingaben in das Spiel von einem Python Skript.
+Das Spiel Super Smash Bros Melee ist ein Kampfspiel, welches 2002 von der Firma Nintendo für den Nintendo Gamecube veröffentlicht wurde \cite{ssbm}. Dabei treten bis zu vier Gegner in einer 2 dimensionalen Arena gegeneinander an. Jeder Spieler kann einen von 25 Charakteren auswählen, bei dem jeder einzelne einen eigenen Move-Pool und spezielle Gimmicks besitzt. Das Spiel hat 24 Jahre nach Release weiterhin eine Online Präsenz durch Turniere und Emulatoren, wie dem Dolphin-Emulator. 
+
+Das Ziel des Spiels ist es den Gegner kampfunfähig zu machen, was auf zwei Wegen möglich ist. Zum einen kann der Gegner von der schwebenden Plattform des Spiels befördert werden und daran gehindert werden diese wieder zu betreten, sodass dieser in den Abgrund fällt oder dem Gegner wird genügend Schaden zugefügt, dass dieser aus dem Sichtfeld befördert wird.
+
+Das Spiel hat drei Vorteile, die es für die Entwicklung einer \ac{KI} interessant machen. Zum einen sind die Mechaniken des Spiels sehr komplex und bietet viele Möglichkeiten, eine \ac{KI} zu trainieren. Des Weiteren gibt es ein Diet-Melee Modus, bei dem der grafische Aufwand des Spiels stark verringert wird. Hinzu kommt, dass es die Python Open Source Bibliotheken, Dolphin Memory Engine und libmelee gibt. Die Dolphin Memory Engine kann Speicheradressen auslesen, die von dem Dolphin-Emulator verwendet werden um Position, Schaden und den aktuellen Frame eines Charakters auslesen kann. Die Bibliothek libmelee ermöglicht direkte Eingaben in das Spiel von einem Python Skript.
+
 Für die Entwicklung einer \ac{KI} für Super Smash Bros Melee gibt es bereits einige Projekte, die sich mit der Entwicklung von \ac{ML} Algorithmen beschäftigen. Darunter befindet sich das Projekt \glqq slippi-ai\grqq{} von der Firma OpenAI, welches auf GitHub veröffentlicht wurde. \cite{slippi}
 
 \subsection{\acl{BAR}}\label{sec:beyond-all-reason}
