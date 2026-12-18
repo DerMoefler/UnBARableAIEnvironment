@@ -5,7 +5,16 @@ Anschließend werden in den Kapiteln \ref{sec:environment}, \ref{sec:synchronisa
 Der Begriff der Trainingsumgebung bezieht sich in diesem Kontext auf sämtliche benötigte Komponenten wie z.B. der Schnittstelle zur Engine, dem Training selbst, etc.
 Das in Kapitel \ref{sec:environment} vorgestellte Environment bezieht sich hingegen explizit auf die in Kapitel \ref{sec:reinforcement-learning} genannte \ac{RL}-Umgebung.
 \section{Architektur}\label{sec:architektur}
-Ron
+Gegenstand dieses Kapitels ist es einen Überblick über die entstandene Architektur der Trainingsumgebung zu geben. 
+Die einzelnen Komponenten können Abbildung \ref{fig:komponentendiagramm} entnommen werden.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1\textwidth]{komponentendiagramm.png}
+  \caption[Komponentendiagramm]{Ausführliche Bildunterschrift.}
+  \label{fig:komponentendiagramm}
+\end{figure}
+Das Environment und Training werden in den Kapiteln \ref{sec:environment} respektive \ref{chap:training} ausführlich erklärt.
+
 \section{Environment}\label{sec:environment}
 In diesem Kapitel wird das Environment vorgestellt, welches die Schnittstelle zwischen der Engine und dem Training darstellt. Bei dem Environment wird sich an das Konzept des Gymnasiums gehalten, um eine standardisierte Lernumgebung zu schaffen \cite{towers2024gymnasium}. 
 Die Funktionalität des Environments innerhalb eines Gymnasiums muss zwei Schritte umfassen, die Funktionen \glqq Step\grqq{} und \glqq Reset\grqq{}. Dabei setzt der Reset die Trainingsumgebung zurück auf den Anfangszustand einer Episode und Step führt einen \ac{RL} Schritt aus.
