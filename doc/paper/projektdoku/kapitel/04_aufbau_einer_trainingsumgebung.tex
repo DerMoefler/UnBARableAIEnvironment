@@ -19,7 +19,7 @@ Aus dem Grund, dass das Environment und die Engine Prozesse mit verschiedenem Ze
 \subsection{Reward Berechnung}
 Mittels eines Reward Calculators wird der Reward jedes Steps berechnet. Zunächst wird dieser nach einem Reset mit 0 initialisiert, da am Anfang jeder Episode kein Reward vorliegt. Danach wird anhand der Gewichtung der Reward Konfiguration mit jedem Step der neue Reward kalkuliert, indem die Observation mit der vorhergegangenen Observation verglichen wird. Die konkrete kKnfiguration der Rewards wird in \cref{chap:training} näher erläutert.
 
-\subsection{Environment-Loop}
+\subsection{Environment-Loop}\label{sec:envLoop}
 Die Schleife des Environments ist in \cref{fig:envloop} abgebildet. Jede Environment startet mit einem Reset, worauf die steps folgen, markiert an Pfeil 1 in \cref{fig:envloop}. Die steps laufen so lange, bis die Episode terminated oder truncated ist. Danach wird die Episode beendet und das Environment wird erneut zurückgesetzt, woraufhin eine neue Episode gestartet wird. 
 \begin{figure}[htbp]
   \centering
