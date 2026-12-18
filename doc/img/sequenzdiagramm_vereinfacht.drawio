@@ -1,0 +1,130 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Vereinfachtes Sequenzdiagramm" id="sequenzdiagramm-vereinfacht">
+    <mxGraphModel dx="1200" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Ein Spielschritt: Beobachtung rein, Aktion zurück" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=26;fontStyle=1;fontColor=#263238;" vertex="1" parent="1">
+          <mxGeometry x="50" y="20" width="1100" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="loop-frame" value="loop – für jeden Spielschritt" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#9e9e9e;strokeWidth=2;dashed=1;fontSize=15;fontStyle=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=6;" vertex="1" parent="1">
+          <mxGeometry x="35" y="195" width="1130" height="565" as="geometry" />
+        </mxCell>
+        <mxCell id="training" value="Training / Policy" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3e5f5;strokeColor=#9673a6;strokeWidth=2;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="55" y="105" width="160" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="environment" value="Python-Umgebung" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3e5f5;strokeColor=#9673a6;strokeWidth=2;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="285" y="105" width="160" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="grpc-server" value="gRPC-Server" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="515" y="105" width="160" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="shared-memory" value="Shared Memory" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;strokeWidth=2;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="745" y="105" width="160" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="engine" value="Engine / UnBARableAI" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f5e9;strokeColor=#82b366;strokeWidth=2;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="975" y="105" width="160" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="life-training" value="" style="endArrow=none;html=1;strokeColor=#9673a6;strokeWidth=2;dashed=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="135" y="155" as="sourcePoint" />
+            <mxPoint x="135" y="745" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="life-environment" value="" style="endArrow=none;html=1;strokeColor=#9673a6;strokeWidth=2;dashed=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="365" y="155" as="sourcePoint" />
+            <mxPoint x="365" y="745" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="life-grpc" value="" style="endArrow=none;html=1;strokeColor=#6c8ebf;strokeWidth=2;dashed=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="595" y="155" as="sourcePoint" />
+            <mxPoint x="595" y="745" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="life-memory" value="" style="endArrow=none;html=1;strokeColor=#d6b656;strokeWidth=2;dashed=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="825" y="155" as="sourcePoint" />
+            <mxPoint x="825" y="745" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="life-engine" value="" style="endArrow=none;html=1;strokeColor=#82b366;strokeWidth=2;dashed=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1055" y="155" as="sourcePoint" />
+            <mxPoint x="1055" y="745" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="observation-write" value="Beobachtung schreiben" style="html=1;strokeColor=#d6a000;strokeWidth=2;endArrow=block;endFill=1;fontSize=14;labelBackgroundColor=#ffffff;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1055" y="235" as="sourcePoint" />
+            <mxPoint x="825" y="235" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="grpc-notify" value="handleEventUpdate() – Update bereit" style="html=1;strokeColor=#1565c0;strokeWidth=3;endArrow=block;endFill=1;fontSize=14;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1055" y="285" as="sourcePoint" />
+            <mxPoint x="595" y="285" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wake-environment" value="Update melden / Umgebung aufwecken" style="html=1;strokeColor=#1565c0;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;labelBackgroundColor=#ffffff;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="595" y="335" as="sourcePoint" />
+            <mxPoint x="365" y="335" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="observation-read" value="Observation lesen" style="html=1;strokeColor=#d6a000;strokeWidth=2;endArrow=block;endFill=1;fontSize=14;labelBackgroundColor=#ffffff;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="365" y="385" as="sourcePoint" />
+            <mxPoint x="825" y="385" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="observation-return" value="Observation" style="html=1;strokeColor=#d6a000;strokeWidth=2;dashed=1;endArrow=open;endFill=0;fontSize=13;labelBackgroundColor=#ffffff;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="825" y="425" as="sourcePoint" />
+            <mxPoint x="365" y="425" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="training-observation" value="Observation" style="html=1;strokeColor=#9673a6;strokeWidth=2;dashed=1;endArrow=open;endFill=0;fontSize=13;labelBackgroundColor=#ffffff;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="365" y="475" as="sourcePoint" />
+            <mxPoint x="135" y="475" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="training-action" value="step(action)" style="html=1;strokeColor=#9673a6;strokeWidth=2;endArrow=block;endFill=1;fontSize=14;labelBackgroundColor=#ffffff;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="135" y="525" as="sourcePoint" />
+            <mxPoint x="365" y="525" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="action-write" value="Aktion schreiben" style="html=1;strokeColor=#2e7d32;strokeWidth=2;endArrow=block;endFill=1;fontSize=14;labelBackgroundColor=#ffffff;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="365" y="575" as="sourcePoint" />
+            <mxPoint x="825" y="575" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ack-update" value="ack_update()" style="html=1;strokeColor=#1565c0;strokeWidth=2;endArrow=block;endFill=1;fontSize=14;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="365" y="625" as="sourcePoint" />
+            <mxPoint x="595" y="625" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="grpc-response" value="RPC-Antwort – Engine fortsetzen" style="html=1;strokeColor=#1565c0;strokeWidth=2;dashed=1;endArrow=open;endFill=0;fontSize=14;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="595" y="675" as="sourcePoint" />
+            <mxPoint x="1055" y="675" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="action-read" value="Aktion lesen / Spiel weiterschalten" style="html=1;strokeColor=#2e7d32;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;labelBackgroundColor=#ffffff;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1055" y="725" as="sourcePoint" />
+            <mxPoint x="825" y="725" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="grpc-note" value="gRPC synchronisiert den Ablauf; Beobachtungen und Aktionen werden über Shared Memory ausgetauscht." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;fontSize=15;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="105" y="795" width="990" height="55" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

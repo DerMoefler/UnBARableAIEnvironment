@@ -43,10 +43,66 @@ Unter den angewendeten Algorithmen befindet sich \acl{DQN}, welcher ein \ac{RL} 
 Für ein simpleres Verständnis wird zunächst Q-Learning erklärt. Bei Q Learning wird für jede mögliche Aktion in einem Zustand ein Wert gespeichert, der die Qualität dieser Aktion in diesem Zustand beschreibt. Dieser Wert wird Q-Wert genannt. Der Agent wählt dann die Aktion mit dem höchsten Q-Wert aus. Nach jeder Aktion wird der Q-Wert aktualisiert, sodass er den neuen Zustand und den erhaltenen Reward berücksichtigt. Die Q-Werte werden in einem Q-Table gespeichert. Aus diesem Grund eignet sich der Algorithmus nur bei kleinen Zustandsräumen mit wenig möglichen Aktionen und diskreten Zuständen. Bei dem Spiel 4 Gewinnt sind mit dem in \cref{sec:4-gewinnt} festgelegten Spielregeln ungefähr 4,5 Billionen Spielzustände möglich \cite{4gewinnt}, daher ist Q-Learning nicht zielführend.
 
 Der Unterschied von \ac{DQN} zu Q-Learning ist, dass der Q-Table durch zwei neuronale Netze ersetzt wird. Dadurch ist die zu speichernde Datenmenge weniger von der Anzahl der möglichen Zustände abhängig. Zudem ist es möglich den Algorithmus auf Systeme anzuwenden, die indiskret sind. Der Grund für mehrere neuronale Netze besteht darin, dass das zweite Netz das Training stabilisiert. Während das Policy-Netz die Policy anwendet, um von einem Zustand die optimale Aktion auszuwählen und sich selbst über Backpropagation aktualisiert, behält das Target-Netz einen Zustand des Policy-Netzes fest und kopiert dessen Parameter zyklisch. \cite{qlearning}
+
 \subsection{\acl{PPO}}\label{sec:proximal-policy-optimization}
-Lennart
+
+Ein weiterer angewendeter Algorithmus ist \acl{PPO}. Im Gegensatz zu \ac{DQN}, welches auf einer Wertefunktion basiert, gehört \ac{PPO} zu den Policy-Gradient-Verfahren. Dabei lernt der Agent direkt eine Policy, welche anhand eines Zustands die Wahrscheinlichkeiten für die verschiedenen möglichen Aktionen bestimmt. \ac{PPO} ist ein On-Policy-Verfahren, weshalb der Agent seine Trainingsdaten durch Interaktionen mit dem Environment und seiner aktuell verwendeten Policy sammelt. \cite{schulman2017ppo,huggingfacePPO}
+
+Ein wichtiger Bestandteil von \ac{PPO} ist die Kombination aus einer Policy und einer Wertefunktion. Die Policy, auch Actor genannt, bestimmt die Aktionen des Agenten. Die Wertefunktion, auch Critic genannt, schätzt hingegen, wie viel Reward von einem bestimmten Zustand aus zukünftig zu erwarten ist. Anhand dieser Schätzung wird die sogenannte Advantage Function berechnet. Diese bewertet, ob eine ausgeführte Aktion besser oder schlechter als der durchschnittlich erwartete Wert des Zustands war. Dadurch kann die Policy gezielt angepasst werden, um zukünftig vorteilhaftere Aktionen wahrscheinlicher auszuwählen. \cite{huggingfacePPO}
+
+Das Besondere an \ac{PPO} ist die Begrenzung der Änderungen an der Policy während des Trainings. Dafür wird ein sogenanntes Clipping-Verfahren verwendet. Dieses begrenzt den Einfluss zu großer Änderungen der Aktionswahrscheinlichkeiten bei einer Aktualisierung der Policy. Dadurch sollen zu starke Änderungen und damit verbundene Leistungseinbrüche vermieden werden. \cite{schulman2017ppo,stableBaselinesPPO}
+
 \subsection{\acl{MCTS}}\label{sec:monte-carlo-tree-search}
-Ron
+\ac{MCTS} ist der letzte der angewandten Algorithmen.
+Da \ac{MCTS} über das Kapitel \ref{chap:vorbereitung} keine weitere Relevanz besitzt, folgt hier nur eine oberflächliche Erklärung.
+
+Bei \ac{MCTS} handelt es sich grundlegend um eine statistikbasierte Baumsuche ohne die Notwendigkeit der Verwendung eines neuronalen Netzes.
+Zunächst wird daher klassisches \ac{MCTS} erklärt.
+Abbildung \ref{fig:mcts} stellt die vier Phasen des Algorithmus dar. 
+Die Erklärungen basieren auf den Quellen \cite{geeksforgeeks2026mcts} und \cite{shinde2024alphazero}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1\textwidth]{mcts.png}
+  \caption[MCTS]{Die Vier-Phasen von \ac{MCTS} \cite{geeksforgeeks2026mcts}}
+  \label{fig:mcts}
+\end{figure}
+
+In der Selektionsphase wird zunächst anhand einer Heuristik, der bisher erkundeten Knoten ein nicht-terminales Blatt ausgewählt.
+In der Expansionsphase werden an das Blatt nun alle weiteren möglichen Knoten hinzugefügt und ihre Bewertung initialisiert.
+Hier könnte statt allen Knoten stattdessen auch nur ein Knoten hinzugefügt werden.
+In der folgenden Simulationsphase wird der beste Knoten ausgewählt und, sofern er nicht terminal ist, zufällige Züge gespielt, bis ein terminaler Zustand erreicht wird.
+In der letzten Phase der Backpropagation wird der Reward (+1 gewonnen / -1 verloren) nach oben propagiert.
+Im Prinzip speichert jeder Knoten, wie oft er besucht wurde und das durchschnittliche Ergebnis (also wie oft relativ gewonnen wurde, ein Wert von -1 bis 1).
+Die in der Selektionsphase verwendete Heuristik berücksichtigt dabei sowohl den durchschnittlichen Reward, sodass Züge mit höherem Reward öfter gespielt werden (Exploitation), als auch die Anzahl der Besuche des Zustands, sodass selten erkundete Züge erneut erkundet werden (Exploration).
+Somit wird sichergestellt, dass prinzipiell gute Züge, welche jedoch zufällig zu einer Niederlage geführt werden, akkurat bewertet werden.
+Für eine unendliche Wiederholung des Algorithmus strebt der in der \ac{MCTS} erkundete Subbaum gegen den realen Baum des gesamten Spiels.
+
+\ac{MCTS} wurde 2017 von DeepMind verwendet, um eine \ac{KI} \textit{AlphaGo} für das Spiel Go zu entwickeln, wozu eine wissenschaftliche Arbeit \cite{silver2017masteringgo} existiert.
+In dieser wird der beschriebene, klassische \ac{MCTS} Ansatz um ein neuronales Netz ergänzt.
+Diese hat dabei ein Policy-Head, welche die Heuristik der Selektionsphase übernimmt.
+Darüber hinaus besteht ein Value-Head, welcher in der vorherigen Simulationsphase nun anstelle zufälliger Züge direkt den erwarteten Reward jedes Zuges schätzt und basierend darauf auswählt und die Backpropagation durchführt.
+Durch diese Erweiterung gelang es AlphaGo die besten Go-Spieler der Welt zu schlagen.
+
+Konkret wurde als Teil des Projekts zunächst nur die klassische Implementierung von \ac{MCTS} für 4 Gewinnt umgesetzt, welche bereits besser als die vorgestellten Algorithmen DQN und PPO abschnitt.
+Zum Vortrag aus Quelle \cite{shinde2024alphazero} existiert jedoch ein Repository, welches auf Github verfügbar ist \cite{shinde2024c4a0}.
+Erwähnt sei an dieser Stelle, dass zum Zeitpunkt der Betrachtung von \ac{MCTS} der neuste Commit derjenige mit dem Hash \textit{49cb6584} war und sich das Repository seitdem stark verändert hat. Die Abbildung \ref{fig:c4a0} stammt aus diesem Commit und stellt die Ergebnisse von Shindes Implementierung dar.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1\textwidth]{c4a0.png}
+  \caption[c4a0]{Ergebnisse von Advait Shindes \ac{MCTS} Implementierung mit \acs{NN} \cite{shinde2024c4a0}}
+  \label{fig:c4a0}
+\end{figure}
+
+Bei 4 Gewinnt handelt es sich um ein gelöstes Spiel, das heißt es kann algorithmisch der beste Zug berechnet werden. 
+Die Prozentzahl der ausgewählten Züge durch die Implementierung, welche optimal sind, sind in der vorangegangenen Abbildung grün.
+Laut eigenen Angaben werden die 9 Generationen in ca. 15 Minuten auf einer RTX3090 trainiert \cite{shinde2024c4a0}.
+Aufgrund der Leistung von klassischem \ac{MCTS} wurde diese Lösung nicht ebenfalls selbst implementiert und lediglich zur späteren Einordnung nachvollzogen.
+
+Abschließend lässt sich herausstellen, dass \ac{MCTS} seine Anwendung für das Projekt bei zugbasierten Spielen wie 4 Gewinnt, Schach, Go, Kartenspielen etc. finden würde.
+Darüber hinaus kann es mit der Erweiterung um ein neuronales Netz wie z.B. bei AlphaGo verwendet werden, um eine \ac{KI} zu entwickeln, welche besser als professionelle Spieler abschneidet.
+
 \subsection{Bilderkennung}\label{sec:bilderkennung}
 Eine große Herausforderung des Projektes ist es die Daten aus dem jeweiligen Spiel zu unserem \ac{ML}-Modell zu bekommen. In vielen Spielen gibt es kein offenes \ac{API} mit dem Daten direkt aus dem Spiel gelesen werden können. Bei diesen Spielen ist die alternative eine Erkennung des \ac{GUI} des Spiels. Das \ac{GUI} enthält alle relevanten Informationen die ein Spieler benötigt. 
 
@@ -118,9 +174,19 @@ observation = {
 Im weiteren Verlauf des Projektes ist das Auslesen des \ac{GUI}, trotz des erfolgreichen Tests nicht mehr zum Einsatz gekommen, da sich für ein Spiel entschieden wurde, welches eine offene \ac{API} hat.
 
 \section{Wahl des Spiels}\label{sec:wahl-des-spiels}
-Lennart
+Die Wahl eines geeigneten Spiels ist eine wichtige Grundlage für die Entwicklung einer \ac{KI}. Dabei müssen verschiedene Aspekte berücksichtigt werden. Zum einen sollte das Spiel ausreichend komplexe Entscheidungsmöglichkeiten bieten, damit unterschiedliche \ac{RL}-Algorithmen sinnvoll angewendet werden können. Zum anderen ist es wichtig, dass die notwendigen Informationen über den Spielzustand ausgelesen und Aktionen der \ac{KI} an das Spiel übergeben werden können. Eine direkte Schnittstelle oder die Möglichkeit, das Spiel selbst zu modifizieren, kann diesen Prozess deutlich vereinfachen.
+
+Im Folgenden werden drei Spiele betrachtet, die für die Entwicklung einer \ac{KI} infrage kommen. Dazu gehören Pokémon Showdown, Super Smash Bros. Melee und \ac{BAR}. Die Spiele unterscheiden sich sowohl hinsichtlich ihrer Spielmechaniken als auch hinsichtlich der technischen Möglichkeiten, die für eine Anbindung an eine Trainingsumgebung zur Verfügung stehen.
+
 \subsection{Pokémon Showdown}\label{sec:pokemon-showdown}
-Lennart
+Pokémon Showdown ist ein Open-Source-Kampfsimulator, der über einen Webbrowser gespielt werden kann. Dabei treten zwei Spieler mit ihren jeweiligen Pokémon-Teams gegeneinander an. In einem gewöhnlichen Einzelkampf besteht ein Team aus bis zu sechs Pokémon. Jedes Pokémon besitzt individuelle Eigenschaften, wie verschiedene Statuswerte, Fähigkeiten und eine Auswahl an Attacken. Das Ziel eines Kampfes besteht darin, alle Pokémon des gegnerischen Teams kampfunfähig zu machen. \cite{pokemonShowdownIntro}
+
+Die Kämpfe sind rundenbasiert. In jeder Runde entscheiden die Spieler, welche Attacke ihr aktives Pokémon einsetzen soll oder ob sie es gegen ein anderes Pokémon aus ihrem Team austauschen. Die Reihenfolge der Aktionen wird unter anderem durch den Initiative-Wert der Pokémon bestimmt. Zusätzlich beeinflussen Faktoren wie die Typen der Pokémon, deren Fähigkeiten und die gewählten Attacken den Ausgang eines Kampfes. Auch zufällige Ereignisse, wie kritische Treffer oder zusätzliche Effekte von Attacken, können das Ergebnis beeinflussen. Dadurch entstehen zahlreiche strategische Entscheidungsmöglichkeiten, bei denen nicht nur die Auswahl einer Attacke, sondern auch die Vorhersage der gegnerischen Aktionen eine wichtige Rolle spielt. \cite{pokemonShowdownIntro}
+
+Ein besonderer Vorteil von Pokémon Showdown ist die technische Anbindung. Das Projekt ist Open Source und stellt neben der eigentlichen Webseite auch eine JavaScript-Bibliothek zur Simulation von Pokémon-Kämpfen bereit. Über eine dokumentierte Schnittstelle können Aktionen an den Simulator übergeben und Informationen über den aktuellen Kampfzustand zurückgegeben werden. Außerdem kann der Simulator über die Kommandozeile gestartet und über die Standardein- und -ausgabe auch von Programmen in anderen Programmiersprachen angesprochen werden. Damit wäre es möglich, eine Trainingsumgebung zu entwickeln, die den Spielzustand direkt ausliest und Aktionen der \ac{KI} an den Simulator übergibt. \cite{pokemonShowdownRepo,pokemonShowdownSimulator}
+
+Eine Herausforderung bei der Entwicklung einer \ac{KI} für Pokémon Showdown ist die große Anzahl möglicher Zustände und Aktionen. Neben den verfügbaren Attacken müssen auch das Auswechseln von Pokémon und die unterschiedlichen Eigenschaften der Teams berücksichtigt werden. Zusätzlich erschweren unbekannte Informationen über das gegnerische Team und zufällige Ereignisse die Vorhersage des Kampfverlaufs. Dadurch bietet Pokémon Showdown zwar eine interessante Umgebung für strategische \ac{KI}-Ansätze, die Komplexität des Spiels stellt jedoch auch höhere Anforderungen an die Entwicklung und das Training.
+
 \subsection{Super Smash Bros Melee}\label{sec:smash}
 Das Spiel Super Smash Bros Melee ist ein Kampfspiel, welches 2002 von der Firma Nintendo für den Nintendo Gamecube veröffentlicht wurde \cite{ssbm}. Dabei treten bis zu vier Gegner in einer 2 dimensionalen Arena gegeneinander an. Jeder Spieler kann einen von 25 Charakteren auswählen, bei dem jeder einzelne einen eigenen Move-Pool und spezielle Gimmicks besitzt. Das Spiel hat 24 Jahre nach Release weiterhin eine Online Präsenz durch Turniere und Emulatoren, wie dem Dolphin-Emulator. 
 
@@ -170,3 +236,4 @@ Der Code ist öffentlich auf Github \cite{smacRepo}.
 Das \ac{MAPPO}-Repository \cite{mappoRepo} unterstützt dabei ebenfalls das neuere \ac{SMAC}v2, für das erneut eine Arbeit \cite{smacv2Paper} sowie ein Repository auf Github \cite{smacv2Repo} bestehen.
 
 Die beiden grundlegenden Ideen, die diesen Quellen entnommen werden können, sind im Prinzip der Algorithmus, welcher in Kapitel \ref{chap:training} genauer aufgegriffen wird, und die, bereits in Kapitel \ref{sec:beyond-all-reason} angesprochene, Reduktion des Spiels (hier spezifisch auf Micromanagement der Einheiten).
+Diese Reduktion wird im folgenden Kapitel \ref{chap:aufbau-einer-trainingsumgebung} genauer erläutert.
