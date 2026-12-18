@@ -1,0 +1,67 @@
+\chapter{Ergebnisse}
+\label{chap:ergebnisse}
+Nach dem Training mit verschiedenen Ansätzen und Hyperparametern wurden die Ergebnisse der Agenten evaluiert. Die Leistung der Agenten wurde anhand von Metriken wie Gewinnrate, Entropie und durchschnittlichem Reward bewertet. Die Ergebnisse basieren auf den in Kapitel \ref{chap:training} beschriebenen Trainingsmethoden und Szenarien.
+
+\section{Parallelisierung}
+\label{sec:parallelisierungResults}
+
+In dem parallelisierten Training wird das Funktionsprinzip aus \cref{sec:parallelisierung} angewendet. Dabei wurde das in \cref{sec:szenarien} Trainingsszenario 20 gegen 23 verwendet. Die \ac{KI} ist dabei in einem dauerhaften Nachteil. In den folgenden Abbildungen sind die Trainingsergebnisse dargestellt. In \cref{fig:winratePar} ist die Siegesrate über die Episoden dargestellt, in \cref{fig:rewardPar} die Siegesrate und in \cref{fig:entorpyPar} die Entropie. Alle Werte sind auf 50 Episoden normiert. Bei den dargestellte Graphen handelt es sich um den besten erzielten Verlauf für dieses Training, da bei einem Einbruch des Rewards das Training von dem letzten Checkpoint erneut gestartet wurde.
+Die verwendeten Hyperparameter sind in \cref{json:rewardConfig} dargestellt. Die Werte wurden durch mehrfaches Testen und Anpassen ermittelt, bis es zu einem stabilen Training kam. Es wurde darauf geachtet, dass kein Wert die anderen überschattet, sodass jeder Parameter einen Einfluss auf das Training nimmt.
+
+\begin{listing}
+\begin{minted}[frame=single,
+               framesep=3mm,
+               linenos=true,
+               xleftmargin=21pt,
+               tabsize=4]{js}  
+"reward": {
+    "damage_enemy_coef": 0.0001,
+    "damage_own_coef": 0.0001,
+    "enemy_kill": 0.05,
+    "own_death": 0.05,
+    "win": 1.0,
+    "loss": 1.0,
+    "time_penalty": 0.0003,
+    "clip_min": -5.0,
+    "clip_max": 5.0,
+},
+"mappo": {
+    "learning_rate": 3e-5,
+    "gamma": 0.99
+}
+\end{minted}
+\caption{Reward Configuration} 
+\label{json:rewardConfig}
+\end{listing}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.7\textwidth]{rewardPar.png}
+  \caption[Reward]{Verlauf des Rewards pro Umgebung}
+  \label{fig:rewardPar}
+\end{figure}
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.7\textwidth]{winratePar.png}
+  \caption[Winrate]{Verlauf der Siegesrate vom parallelisierten Training}
+  \label{fig:winratePar}
+\end{figure}
+Es ist eindeutig zu erkennen, dass die Siegesrate und der Reward innerhalb der ersten 1800 Episoden sehr niedrig sind. Dies ist durch den dauerhaften Nachteil der \ac{KI} zu erklären, da diese lange benötigt, durch Zufall eine funktionierende Siegesstrategie zu finden.
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.7\textwidth]{entropiePar.png}
+  \caption[Entropy]{Verlauf der Entropie des parallelisierten Trainings}
+  \label{fig:entorpyPar}
+\end{figure}
+Zwischen Reward und Entropie ist auch ein klarer Zusammenhang zu erkennen. Diese sinkt im Verlauf des Trainings, hat jedoch einen erneuten Höhepunkt bei circa 2300 Episoden, was in \cref{fig:entorpyPar} erkenntlich wird. An derselben Stelle ist ein deutlicher Einbruch von Reward und Siegesrate in \cref{fig:rewardPar} und \cref{fig:winratePar} erkennbar.
+
+Eine Fortführung des Trainings war nicht erfolgreich. Es wurden verschiedene Checkpoints zwischen Episode 3300 und 3500 verwendet, um einen neuen Trainingslauf zu starten, da die Siegesrate und der Reward in diesem Bereich steigend war.
+Jedoch ist bei mehreren Trainingsläufen der Reward und die Siegesrate wieder eingebrochen und weit unter die vorherig erreichten Ergebnisse gefallen.
+
+\section{Curriculum Learning}
+\label{sec:curriculumResults}
+Ron
+
+\section{Self Play}
+\label{sec:selfPlayResults}
+Dorian

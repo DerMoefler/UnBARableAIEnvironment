@@ -28,14 +28,16 @@ Bei 4 Gewinnt handelt es sich um ein 2-Personen Spiel, bei dem jeder Spieler ver
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=0.7\textwidth]{connect_four.png}
-  \caption[4 Gewinnt]{4 Gewinnt aus der Petting Zoo Umgebung \cite{4gewinntPZ}.}
+  \caption[4 Gewinnt]{4 Gewinnt aus der Petting Zoo Umgebung \cite{4gewinntPZ}}
   \label{fig:pettingzoo}
 \end{figure}
 
 Die Umgebung umfasst ein 7x4 Gitter, bei dem die Spieler abwechselnd eine Spalte auswählen, in das ein Marker ihrer Farbe platziert wird. Der Marker fällt auf den untersten freien Slot und eine volle Spalte ist nicht auswählbar. Die Umgebung verhindert illegale Züge und erkennt, wenn einer der beiden Spieler gewonnen hat oder das Spiel endet, weil kein freies Feld verfügbar ist und kein Spieler gewonnen hat. In dem abgebildeten Spiel in \cref{fig:pettingzoo} hat der rote Spieler gewonnen, da dieser in der ersten Spalte von links 4 Marker in eine senkrechte Reihe gebracht hat. \cite{4gewinntPZ}
 
 \subsection{\acl{DQN}}\label{sec:deeq-q-network}
-Lukas
+Unter den angewendeten Algorithmen befindet sich \ac{DQN}, welcher ein \ac{RL} Algorithmus ist. \ac{DQN} ist eine Erweiterung des Algorithmus Q-Learning. Beide Algorithmen handeln nach dem Prinzip aus \cref{sec:reinforcement-learning}. Zusammengefasst bedeutet dies, dass der Agent den Zustand seiner Umgebung aufnimmt, daraufhin eine Aktion mit einer gewissen Zufälligkeit auswählt und die Folgen seiner Aktion bewertet werden.
+Für ein simpleres Verständnis wird zunächst Q-Learning erklärt. Bei Q Learning wird für jede mögliche Aktion in einem Zustand ein Wert gespeichert, der die Qualität dieser Aktion in diesem Zustand beschreibt. Dieser Wert wird Q-Wert genannt. Der Agent wählt dann die Aktion mit dem höchsten Q-Wert aus. Nach jeder Aktion wird der Q-Wert aktualisiert, sodass er den neuen Zustand und den erhaltenen Reward berücksichtigt. Die Q-Werte werden in einem Q-Table gespeichert. Aus diesem Grund eignet sich der Algorithmus nur bei kleinen Zustandsräumen mit wenig möglichen Aktionen und diskreten Zuständen. Bei dem Spiel 4 Gewinnt sind mit dem in \cref{sec:4-gewinnt} festgelegten Spielregeln 4,5 Billionen Spielzustände möglich \cite{4gewinnt}, daher ist Q-Learning nicht zielführend.
+Der Unterschied von \ac{DQN} zu Q-Learning ist, dass der Q-Table durch zwei neuronale Netze ersetzt wird. Dadurch ist die zu speichernde Datenmenge weniger von der Anzahl der möglichen Zustände abhängig. Zudem ist es möglich den Algorithmus auf Systeme anzuwenden, die indiskret sind. Der Grund für mehrere neuronale Netze besteht darin, dass das zweite Netz das Training stabilisiert. Während das Policy-Netz die Policy anwendet, um von einem Zustand die optimale Aktion auszuwählen und sich selbst über backpropagation aktualisiert, behält das Target-Netz einen gewissen Zustand des Policy-Netzes fest und kopiert dessen Parameter zyklisch. \cite{qlearning}
 \subsection{\acl{PPO}}\label{sec:proximal-policy-optimization}
 Lennart
 \subsection{\acl{MCTS}}\label{sec:monte-carlo-tree-search}
@@ -54,10 +56,14 @@ Dorian
 Lennart
 \subsection{Pokémon Showdown}\label{sec:pokemon-showdown}
 Lennart
-\subsection{Smash}\label{sec:smash}
-Lukas
+\subsection{Super Smash Bros Melee}\label{sec:smash}
+Das Spiel Super Smash Bros Melee ist ein Kampfspiel, welches 2002 von der Firma Nintendo für den Nintendo Gamecube veröffentlicht wurde. \cite{ssbm} Dabei treten bis zu vier Gegner in einer 2 dimensionalen Arena gegeneinander an. Jeder Spieler kann einen von 25 Charakteren auswählen, bei dem jeder einzelne einen eigenen Move-Pool und spezielle Gimmicks besitzt. Das Spiel hat 24 Jahre nach Release weiterhin eine Online Präsenz durch Turniere und Emulatoren, wie dem Dolphin-Emulator. 
+Das Ziel des Spiel ist es den Gegner kampfunfähig zu machen, was auf zwei Wegen möglich ist. Zum einen kann der Gegner von der schwebenden Platform des Spiels befördert werden und darin gehindert werden diese wieder zu betreten oder dem Gegner wird genügend Schaden zugefügt, dass dieser aus dem Sichtfeld befördert wird.
+Das Spiel hat drei Vorteile, die es für die Entwicklung einer \ac{KI} interessant machen. Zum einen ist das Spiel sehr komplex und bietet viele Möglichkeiten, eine \ac{KI} zu trainieren. Des Weiteren gibt es ein Diet-Melee Modus, bei dem der grafische Aufwand des Spiels stark verringert wird. Hinzu kommt, dass es die Python Open Source Bibliotheken, Dolphin Memory Engine und libmelee gibt. Die Dolphin Memory Engine kann Speicheradressen auslesen, die von dem Dolphin-Emulator verwendet werden um Position, Schaden und den aktuellen Frame eines Charakters auslesen kann. Die Bibliothek libmelee ermöglicht direkte Eingaben in das Spiel von einem Python Skript.
+Für die Entwicklung einer \ac{KI} für Super Smash Bros Melee gibt es bereits einige Projekte, die sich mit der Entwicklung von \ac{ML} Algorithmen beschäftigen. Darunter befindet sich das Projekt \glqq slippi-ai\grqq{} von der Firma OpenAI, welches auf GitHub veröffentlicht wurde. \cite{slippi}
+
 \subsection{\acl{BAR}}\label{sec:beyond-all-reason}
-Bei \ac{BAR} handelt es sich laut Angaben des Entwicklers auf der offiziellen Website \cite{bar} um ein \ac{RTS} Spiel mit besonders realistischer Simulation der Schlachten von Armeen, welche potenziell tausende Einheiten umfassen können.
+Bei \acl{BAR} handelt es sich laut Angaben des Entwicklers auf der offiziellen Website \cite{bar} um ein \ac{RTS} Spiel mit besonders realistischer Simulation der Schlachten von Armeen, welche potenziell tausende Einheiten umfassen können.
 Das \ac{RTS}-Genre umfasst prinzipiell viele breit gefächerte Möglichkeiten, eine \ac{KI} zu trainieren, da sowohl der Aufbau der eigenen Armee unter Aspekten wie Ressourcenakquisition und -management als auch der Einsatz dieser, also unter anderem die Bewegung und Formation der Einheiten, betrachtet werden können. 
 Unter anderem ist z.B. die Auswahl der Art der eigenen Einheiten abhängig von der des Gegners sowie der Karte, auf welcher das Spiel ausgetragen wird, sodass sich gemeinsam mit den vorher genannten Punkten die Möglichkeit für viele verschiedene strategische Entscheidungen ergibt.
 Diese Vielzahl von Elementen kann natürlich gleichermaßen dazu führen, dass der Initialaufwand eine KI für das gesamte Spiel zu trainieren deutlich zu hoch ist.
