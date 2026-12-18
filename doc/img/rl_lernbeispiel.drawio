@@ -1,0 +1,113 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="RL-Lernbeispiel" id="rl-lernbeispiel">
+    <mxGraphModel dx="1200" dy="650" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="650" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Wie ein Agent aus einer Spielsituation lernt" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=26;fontStyle=1;fontColor=#263238;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1120" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="Schematisches Beispiel: Ein Gegner ist in Reichweite" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=16;fontColor=#546e7a;" vertex="1" parent="1">
+          <mxGeometry x="40" y="65" width="1120" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="observation-card" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff8e1;strokeColor=#d6b656;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="30" y="135" width="260" height="285" as="geometry" />
+        </mxCell>
+        <mxCell id="observation-title" value="1 · BEOBACHTUNG" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=17;fontStyle=1;fontColor=#765b00;" vertex="1" parent="1">
+          <mxGeometry x="45" y="150" width="230" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="own-unit" value="A" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;fontSize=22;fontStyle=1;fontColor=#1a4f8a;" vertex="1" parent="1">
+          <mxGeometry x="70" y="220" width="65" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="enemy-unit" value="B" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#f8cecc;strokeColor=#b85450;strokeWidth=2;fontSize=22;fontStyle=1;fontColor=#8a2722;" vertex="1" parent="1">
+          <mxGeometry x="185" y="220" width="65" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="range-arrow" value="" style="html=1;strokeColor=#d6a000;strokeWidth=2;dashed=1;endArrow=block;endFill=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="140" y="252" as="sourcePoint" />
+            <mxPoint x="180" y="252" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="observation-caption" value="Eigene Einheit erkennt&#xa;einen Gegner in Reichweite." style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="50" y="320" width="220" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="policy-card" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3e5f5;strokeColor=#9673a6;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="325" y="135" width="260" height="285" as="geometry" />
+        </mxCell>
+        <mxCell id="policy-title" value="2 · ENTSCHEIDUNG" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=17;fontStyle=1;fontColor=#5e4270;" vertex="1" parent="1">
+          <mxGeometry x="340" y="150" width="230" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="policy-icon" value="π" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#333333;strokeColor=#222222;strokeWidth=2;fontSize=42;fontStyle=1;fontColor=#ffffff;" vertex="1" parent="1">
+          <mxGeometry x="415" y="215" width="80" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="policy-caption" value="Gemeinsame Policy&#xa;wählt „Angriff“." style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="355" y="320" width="200" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="action-card" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f5e9;strokeColor=#82b366;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="620" y="135" width="260" height="285" as="geometry" />
+        </mxCell>
+        <mxCell id="action-title" value="3 · AKTION" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=17;fontStyle=1;fontColor=#3f6b35;" vertex="1" parent="1">
+          <mxGeometry x="635" y="150" width="230" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="attacker-icon" value="A" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;fontSize=20;fontStyle=1;fontColor=#1a4f8a;" vertex="1" parent="1">
+          <mxGeometry x="670" y="220" width="60" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="target-icon" value="B" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#f8cecc;strokeColor=#b85450;strokeWidth=2;fontSize=20;fontStyle=1;fontColor=#8a2722;" vertex="1" parent="1">
+          <mxGeometry x="785" y="220" width="60" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="attack-arrow" value="" style="html=1;strokeColor=#2e7d32;strokeWidth=3;endArrow=block;endFill=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="735" y="250" as="sourcePoint" />
+            <mxPoint x="780" y="250" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="action-caption" value="Die Engine führt den&#xa;Angriff auf das Ziel aus." style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="645" y="320" width="210" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="reward-card" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce4ec;strokeColor=#c25b77;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="915" y="135" width="255" height="285" as="geometry" />
+        </mxCell>
+        <mxCell id="reward-title" value="4 · FEEDBACK" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=17;fontStyle=1;fontColor=#87334a;" vertex="1" parent="1">
+          <mxGeometry x="930" y="150" width="225" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="reward-icon" value="+" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;fontSize=44;fontStyle=1;fontColor=#2e7d32;" vertex="1" parent="1">
+          <mxGeometry x="1010" y="215" width="70" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="reward-caption" value="Verursachter Schaden&#xa;liefert positiven Reward." style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="935" y="320" width="215" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="flow-observation-policy" value="" style="html=1;strokeColor=#546e7a;strokeWidth=3;endArrow=block;endFill=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="290" y="275" as="sourcePoint" />
+            <mxPoint x="325" y="275" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow-policy-action" value="" style="html=1;strokeColor=#546e7a;strokeWidth=3;endArrow=block;endFill=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="585" y="275" as="sourcePoint" />
+            <mxPoint x="620" y="275" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow-action-reward" value="" style="html=1;strokeColor=#546e7a;strokeWidth=3;endArrow=block;endFill=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="880" y="275" as="sourcePoint" />
+            <mxPoint x="915" y="275" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ppo-loop" value="PPO verbessert π anhand vieler gesammelter Schritte" style="html=1;strokeColor=#1565c0;strokeWidth=2;dashed=1;endArrow=block;endFill=1;fontSize=15;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1040" y="485" />
+              <mxPoint x="455" y="485" />
+            </Array>
+            <mxPoint x="1040" y="420" as="sourcePoint" />
+            <mxPoint x="455" y="420" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="example-note" value="Schematische Illustration – der Reward hängt von den tatsächlichen Auswirkungen der Aktion ab." style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=14;fontColor=#546e7a;" vertex="1" parent="1">
+          <mxGeometry x="70" y="555" width="1060" height="35" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,0 +1,80 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Shared Memory und gRPC" id="shared-memory-grpc">
+    <mxGraphModel dx="1200" dy="780" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="780" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Python und C++: gRPC synchronisiert, Shared Memory überträgt Daten" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=24;fontStyle=1;fontColor=#263238;" vertex="1" parent="1">
+          <mxGeometry x="50" y="20" width="1100" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="python-process" value="Python-Prozess" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3e5f5;strokeColor=#9673a6;strokeWidth=2;verticalAlign=top;spacingTop=12;fontSize=20;fontStyle=1;fontColor=#5e4270;" vertex="1" parent="1">
+          <mxGeometry x="35" y="90" width="510" height="340" as="geometry" />
+        </mxCell>
+        <mxCell id="cpp-process" value="C++-Prozess" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f5e9;strokeColor=#82b366;strokeWidth=2;verticalAlign=top;spacingTop=12;fontSize=20;fontStyle=1;fontColor=#3f6b35;" vertex="1" parent="1">
+          <mxGeometry x="655" y="90" width="510" height="340" as="geometry" />
+        </mxCell>
+        <mxCell id="training" value="Training / Policy" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;strokeWidth=2;fontSize=17;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="75" y="165" width="180" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="environment" value="BAR-Umgebung" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;strokeWidth=2;fontSize=17;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="325" y="165" width="180" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="grpc-server" value="gRPC-Server&#xa;UnBARableAIService" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="325" y="300" width="180" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="engine" value="BAR-Spielengine" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;strokeWidth=2;fontSize=17;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="695" y="165" width="180" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="ai-client" value="UnBARableAI&#xa;gRPC-Client" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;strokeWidth=2;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="935" y="290" width="180" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="memory" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="300" y="520" width="600" height="145" as="geometry" />
+        </mxCell>
+        <mxCell id="memory-title" value="Gemeinsamer Shared Memory" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#775b00;" vertex="1" parent="1">
+          <mxGeometry x="340" y="535" width="520" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="observation" value="BEOBACHTUNG&#xa;Engine → Python" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;strokeWidth=1;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="355" y="585" width="220" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="action" value="AKTION&#xa;Python → Engine" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;strokeWidth=1;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="625" y="585" width="220" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="training-environment-edge" value="Aktionen / Trainingsschritt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#9673a6;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="training" target="environment">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="environment-server-edge" value="wait / ack_update()" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#6c8ebf;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;fontSize=13;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="environment" target="grpc-server">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="engine-ai-edge" value="Spiel-Event" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#82b366;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="engine" target="ai-client">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="grpc-request" value="1  handleEventUpdate()&#xa;Update bereit – Python aufwecken" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1565c0;strokeWidth=3;endArrow=block;endFill=1;fontSize=14;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="ai-client" target="grpc-server">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="900" y="410" />
+              <mxPoint x="540" y="410" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="grpc-response" value="2  RPC-Antwort nach ack_update()&#xa;Python hat Aktion bereitgestellt – Engine fortsetzen" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1565c0;strokeWidth=2;dashed=1;endArrow=block;endFill=1;fontSize=13;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="grpc-server" target="ai-client">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="540" y="455" />
+              <mxPoint x="900" y="455" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="python-memory-edge" value="liest Beobachtung&#xa;schreibt Aktion" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#d6a000;strokeWidth=3;startArrow=block;startFill=1;endArrow=block;endFill=1;fontSize=13;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="environment" target="memory">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="cpp-memory-edge" value="schreibt Beobachtung&#xa;liest Aktion" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#d6a000;strokeWidth=3;startArrow=block;startFill=1;endArrow=block;endFill=1;fontSize=13;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="ai-client" target="memory">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="grpc-note" value="gRPC überträgt den Update-Hinweis und synchronisiert den Ablauf – nicht die großen Spielzustände.&#xa;Die Engine wartet auf die RPC-Antwort, bis Python die Aktion geschrieben und das Update bestätigt hat." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;fontSize=15;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="100" y="695" width="1000" height="65" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

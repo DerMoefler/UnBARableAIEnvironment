@@ -43,8 +43,15 @@ Unter den angewendeten Algorithmen befindet sich \acl{DQN}, welcher ein \ac{RL} 
 Für ein simpleres Verständnis wird zunächst Q-Learning erklärt. Bei Q Learning wird für jede mögliche Aktion in einem Zustand ein Wert gespeichert, der die Qualität dieser Aktion in diesem Zustand beschreibt. Dieser Wert wird Q-Wert genannt. Der Agent wählt dann die Aktion mit dem höchsten Q-Wert aus. Nach jeder Aktion wird der Q-Wert aktualisiert, sodass er den neuen Zustand und den erhaltenen Reward berücksichtigt. Die Q-Werte werden in einem Q-Table gespeichert. Aus diesem Grund eignet sich der Algorithmus nur bei kleinen Zustandsräumen mit wenig möglichen Aktionen und diskreten Zuständen. Bei dem Spiel 4 Gewinnt sind mit dem in \cref{sec:4-gewinnt} festgelegten Spielregeln ungefähr 4,5 Billionen Spielzustände möglich \cite{4gewinnt}, daher ist Q-Learning nicht zielführend.
 
 Der Unterschied von \ac{DQN} zu Q-Learning ist, dass der Q-Table durch zwei neuronale Netze ersetzt wird. Dadurch ist die zu speichernde Datenmenge weniger von der Anzahl der möglichen Zustände abhängig. Zudem ist es möglich den Algorithmus auf Systeme anzuwenden, die indiskret sind. Der Grund für mehrere neuronale Netze besteht darin, dass das zweite Netz das Training stabilisiert. Während das Policy-Netz die Policy anwendet, um von einem Zustand die optimale Aktion auszuwählen und sich selbst über Backpropagation aktualisiert, behält das Target-Netz einen Zustand des Policy-Netzes fest und kopiert dessen Parameter zyklisch. \cite{qlearning}
+
 \subsection{\acl{PPO}}\label{sec:proximal-policy-optimization}
-Lennart
+
+Ein weiterer angewendeter Algorithmus ist \acl{PPO}. Im Gegensatz zu \ac{DQN}, welches auf einer Wertefunktion basiert, gehört \ac{PPO} zu den Policy-Gradient-Verfahren. Dabei lernt der Agent direkt eine Policy, welche anhand eines Zustands die Wahrscheinlichkeiten für die verschiedenen möglichen Aktionen bestimmt. \ac{PPO} ist ein On-Policy-Verfahren, weshalb der Agent seine Trainingsdaten durch Interaktionen mit dem Environment und seiner aktuell verwendeten Policy sammelt. \cite{schulman2017ppo,huggingfacePPO}
+
+Ein wichtiger Bestandteil von \ac{PPO} ist die Kombination aus einer Policy und einer Wertefunktion. Die Policy, auch Actor genannt, bestimmt die Aktionen des Agenten. Die Wertefunktion, auch Critic genannt, schätzt hingegen, wie viel Reward von einem bestimmten Zustand aus zukünftig zu erwarten ist. Anhand dieser Schätzung wird die sogenannte Advantage Function berechnet. Diese bewertet, ob eine ausgeführte Aktion besser oder schlechter als der durchschnittlich erwartete Wert des Zustands war. Dadurch kann die Policy gezielt angepasst werden, um zukünftig vorteilhaftere Aktionen wahrscheinlicher auszuwählen. \cite{huggingfacePPO}
+
+Das Besondere an \ac{PPO} ist die Begrenzung der Änderungen an der Policy während des Trainings. Dafür wird ein sogenanntes Clipping-Verfahren verwendet. Dieses begrenzt den Einfluss zu großer Änderungen der Aktionswahrscheinlichkeiten bei einer Aktualisierung der Policy. Dadurch sollen zu starke Änderungen und damit verbundene Leistungseinbrüche vermieden werden. \cite{schulman2017ppo,stableBaselinesPPO}
+
 \subsection{\acl{MCTS}}\label{sec:monte-carlo-tree-search}
 Ron
 \subsection{Bilderkennung}\label{sec:bilderkennung}
@@ -65,9 +72,19 @@ Die Objekt Erkennung soll ebenfalls in dem Spiel Vier Gewinnt getestet werden. E
 \end{figure}
 
 \section{Wahl des Spiels}\label{sec:wahl-des-spiels}
-Lennart
+Die Wahl eines geeigneten Spiels ist eine wichtige Grundlage für die Entwicklung einer \ac{KI}. Dabei müssen verschiedene Aspekte berücksichtigt werden. Zum einen sollte das Spiel ausreichend komplexe Entscheidungsmöglichkeiten bieten, damit unterschiedliche \ac{RL}-Algorithmen sinnvoll angewendet werden können. Zum anderen ist es wichtig, dass die notwendigen Informationen über den Spielzustand ausgelesen und Aktionen der \ac{KI} an das Spiel übergeben werden können. Eine direkte Schnittstelle oder die Möglichkeit, das Spiel selbst zu modifizieren, kann diesen Prozess deutlich vereinfachen.
+
+Im Folgenden werden drei Spiele betrachtet, die für die Entwicklung einer \ac{KI} infrage kommen. Dazu gehören Pokémon Showdown, Super Smash Bros. Melee und \ac{BAR}. Die Spiele unterscheiden sich sowohl hinsichtlich ihrer Spielmechaniken als auch hinsichtlich der technischen Möglichkeiten, die für eine Anbindung an eine Trainingsumgebung zur Verfügung stehen.
+
 \subsection{Pokémon Showdown}\label{sec:pokemon-showdown}
-Lennart
+Pokémon Showdown ist ein Open-Source-Kampfsimulator, der über einen Webbrowser gespielt werden kann. Dabei treten zwei Spieler mit ihren jeweiligen Pokémon-Teams gegeneinander an. In einem gewöhnlichen Einzelkampf besteht ein Team aus bis zu sechs Pokémon. Jedes Pokémon besitzt individuelle Eigenschaften, wie verschiedene Statuswerte, Fähigkeiten und eine Auswahl an Attacken. Das Ziel eines Kampfes besteht darin, alle Pokémon des gegnerischen Teams kampfunfähig zu machen. \cite{pokemonShowdownIntro}
+
+Die Kämpfe sind rundenbasiert. In jeder Runde entscheiden die Spieler, welche Attacke ihr aktives Pokémon einsetzen soll oder ob sie es gegen ein anderes Pokémon aus ihrem Team austauschen. Die Reihenfolge der Aktionen wird unter anderem durch den Initiative-Wert der Pokémon bestimmt. Zusätzlich beeinflussen Faktoren wie die Typen der Pokémon, deren Fähigkeiten und die gewählten Attacken den Ausgang eines Kampfes. Auch zufällige Ereignisse, wie kritische Treffer oder zusätzliche Effekte von Attacken, können das Ergebnis beeinflussen. Dadurch entstehen zahlreiche strategische Entscheidungsmöglichkeiten, bei denen nicht nur die Auswahl einer Attacke, sondern auch die Vorhersage der gegnerischen Aktionen eine wichtige Rolle spielt. \cite{pokemonShowdownIntro}
+
+Ein besonderer Vorteil von Pokémon Showdown ist die technische Anbindung. Das Projekt ist Open Source und stellt neben der eigentlichen Webseite auch eine JavaScript-Bibliothek zur Simulation von Pokémon-Kämpfen bereit. Über eine dokumentierte Schnittstelle können Aktionen an den Simulator übergeben und Informationen über den aktuellen Kampfzustand zurückgegeben werden. Außerdem kann der Simulator über die Kommandozeile gestartet und über die Standardein- und -ausgabe auch von Programmen in anderen Programmiersprachen angesprochen werden. Damit wäre es möglich, eine Trainingsumgebung zu entwickeln, die den Spielzustand direkt ausliest und Aktionen der \ac{KI} an den Simulator übergibt. \cite{pokemonShowdownRepo,pokemonShowdownSimulator}
+
+Eine Herausforderung bei der Entwicklung einer \ac{KI} für Pokémon Showdown ist die große Anzahl möglicher Zustände und Aktionen. Neben den verfügbaren Attacken müssen auch das Auswechseln von Pokémon und die unterschiedlichen Eigenschaften der Teams berücksichtigt werden. Zusätzlich erschweren unbekannte Informationen über das gegnerische Team und zufällige Ereignisse die Vorhersage des Kampfverlaufs. Dadurch bietet Pokémon Showdown zwar eine interessante Umgebung für strategische \ac{KI}-Ansätze, die Komplexität des Spiels stellt jedoch auch höhere Anforderungen an die Entwicklung und das Training.
+
 \subsection{Super Smash Bros Melee}\label{sec:smash}
 Das Spiel Super Smash Bros Melee ist ein Kampfspiel, welches 2002 von der Firma Nintendo für den Nintendo Gamecube veröffentlicht wurde \cite{ssbm}. Dabei treten bis zu vier Gegner in einer 2 dimensionalen Arena gegeneinander an. Jeder Spieler kann einen von 25 Charakteren auswählen, bei dem jeder einzelne einen eigenen Move-Pool und spezielle Gimmicks besitzt. Das Spiel hat 24 Jahre nach Release weiterhin eine Online Präsenz durch Turniere und Emulatoren, wie dem Dolphin-Emulator. 
 
