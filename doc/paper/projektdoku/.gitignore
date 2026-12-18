@@ -12,3 +12,4 @@
 *.pdf
 *.fdb_latexmk
 *.synctex.gz
+*.minted

@@ -176,7 +176,7 @@ style=ieee,        % numerisch [1], Standard in der Technik
 2. Füge das Bild im Kapitel ein:
 
 ```latex
-\begin{figure}[htbp]
+\begin{figure}[H]
   \centering
   \includegraphics[width=0.7\textwidth]{schaltplan.png}
   \caption[Kurztitel]{Ausführliche Bildunterschrift \cite{mueller2023}.}
@@ -187,7 +187,7 @@ style=ieee,        % numerisch [1], Standard in der Technik
 - Der Pfad `bilder/` muss nicht angegeben werden, er ist voreingestellt.
 - `width=0.7\textwidth` bedeutet 70 % der Textbreite.
 - Der Kurztitel in `[...]` erscheint im Abbildungsverzeichnis, die lange Bildunterschrift unter dem Bild. Der Kurztitel ist optional.
-- `[htbp]` lässt LaTeX die beste Position wählen: hier, oben, unten oder auf einer eigenen Seite.
+- `[H]` lässt LaTeX die beste Position wählen: hier, oben, unten oder auf einer eigenen Seite.
 - Bilder aus fremden Quellen kennzeichnest du in der Bildunterschrift mit `\cite{...}`, eigene Abbildungen z. B. mit „(eigene Darstellung)“.
 
 Das **Abbildungsverzeichnis** wird automatisch erstellt.
@@ -195,7 +195,7 @@ Das **Abbildungsverzeichnis** wird automatisch erstellt.
 ### Mehrere Bilder nebeneinander
 
 ```latex
-\begin{figure}[htbp]
+\begin{figure}[H]
   \centering
   \begin{subfigure}{0.45\textwidth}
     \includegraphics[width=\linewidth]{bild_a.png}
@@ -218,7 +218,7 @@ Das **Abbildungsverzeichnis** wird automatisch erstellt.
 Tabellen funktionieren genauso wie Bilder. Sie landen automatisch im Tabellenverzeichnis.
 
 ```latex
-\begin{table}[htbp]
+\begin{table}[H]
   \centering
   \caption{Technische Daten}
   \label{tab:daten}

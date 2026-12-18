@@ -5,7 +5,7 @@ Nach dem Training mit verschiedenen Ansätzen und Hyperparametern wurden die Erg
 \section{Parallelisierung}
 \label{sec:parallelisierungResults}
 
-In dem parallelisierten Training wird das Funktionsprinzip aus \cref{sec:parallelisierung} angewendet. Dabei wurde das in \cref{sec:szenarien} Trainingsszenario 20 gegen 23 verwendet. Die \ac{KI} ist dabei in einem dauerhaften Nachteil. In den folgenden Abbildungen sind die Trainingsergebnisse dargestellt. In \cref{fig:winratePar} ist die Siegesrate über die Episoden dargestellt, in \cref{fig:rewardPar} die Siegesrate und in \cref{fig:entorpyPar} die Entropie. Alle Werte sind auf 50 Episoden normiert. Bei den dargestellte Graphen handelt es sich um den besten erzielten Verlauf für dieses Training, da bei einem Einbruch des Rewards das Training von dem letzten Checkpoint erneut gestartet wurde.
+In dem parallelisierten Training wird das Funktionsprinzip aus \cref{sec:parallelisierung} angewendet. Dabei wurde das in \cref{sec:szenarien} Trainingsszenario 20 gegen 23 verwendet. Die \ac{KI} ist dabei in einem dauerhaften Nachteil. In den folgenden Abbildungen sind die Trainingsergebnisse dargestellt. In \cref{fig:rewardPar} ist der Reward über die Episoden dargestellt, in \cref{fig:winratePar} die Siegesrate und in \cref{fig:entorpyPar} die Entropie. Alle Werte sind der berechnete gleitende Mittelwert über 50 Episoden. Bei den dargestellte Graphen handelt es sich um den besten erzielten Verlauf für dieses Training, da bei einem Einbruch des Rewards das Training von dem letzten Checkpoint erneut gestartet wurde.
 Die verwendeten Hyperparameter sind in \cref{json:rewardConfig} dargestellt. Die Werte wurden durch mehrfaches Testen und Anpassen ermittelt, bis es zu einem stabilen Training kam. Es wurde darauf geachtet, dass kein Wert die anderen überschattet, sodass jeder Parameter einen Einfluss auf das Training nimmt.
 
 \begin{listing}
@@ -34,29 +34,32 @@ Die verwendeten Hyperparameter sind in \cref{json:rewardConfig} dargestellt. Die
 \label{json:rewardConfig}
 \end{listing}
 
-\begin{figure}[htbp]
+\begin{figure}[H]
   \centering
   \includegraphics[width=0.7\textwidth]{rewardPar.png}
-  \caption[Reward]{Verlauf des Rewards pro Umgebung}
+  \caption[Verlauf des Rewards (Parallelisierung)]{Verlauf des Rewards pro Umgebung}
   \label{fig:rewardPar}
 \end{figure}
-\begin{figure}[htbp]
+\begin{figure}[H]
   \centering
   \includegraphics[width=0.7\textwidth]{winratePar.png}
-  \caption[Winrate]{Verlauf der Siegesrate vom parallelisierten Training}
+  \caption[Verlauf der Siegesrate (Parallelisierung)]{Verlauf der Siegesrate vom parallelisierten Training}
   \label{fig:winratePar}
 \end{figure}
+
 Es ist eindeutig zu erkennen, dass die Siegesrate und der Reward innerhalb der ersten 1800 Episoden sehr niedrig sind. Dies ist durch den dauerhaften Nachteil der \ac{KI} zu erklären, da diese lange benötigt, durch Zufall eine funktionierende Siegesstrategie zu finden.
-\begin{figure}[htbp]
+
+\begin{figure}[H]
   \centering
   \includegraphics[width=0.7\textwidth]{entropiePar.png}
-  \caption[Entropy]{Verlauf der Entropie des parallelisierten Trainings}
+  \caption[Verlauf der Entropie (Parallelisierung)]{Verlauf der Entropie des parallelisierten Trainings}
   \label{fig:entorpyPar}
 \end{figure}
+
 Zwischen Reward und Entropie ist auch ein klarer Zusammenhang zu erkennen. Diese sinkt im Verlauf des Trainings, hat jedoch einen erneuten Höhepunkt bei circa 2300 Episoden, was in \cref{fig:entorpyPar} erkenntlich wird. An derselben Stelle ist ein deutlicher Einbruch von Reward und Siegesrate in \cref{fig:rewardPar} und \cref{fig:winratePar} erkennbar.
 
 Eine Fortführung des Trainings war nicht erfolgreich. Es wurden verschiedene Checkpoints zwischen Episode 3300 und 3500 verwendet, um einen neuen Trainingslauf zu starten, da die Siegesrate und der Reward in diesem Bereich steigend war.
-Jedoch ist bei mehreren Trainingsläufen der Reward und die Siegesrate wieder eingebrochen und weit unter die vorherig erreichten Ergebnisse gefallen.
+Jedoch ist bei mehreren Trainingsläufen der Reward und die Siegesrate wieder eingebrochen und weit unter die vorher erreichten Ergebnisse gefallen.
 
 \section{Curriculum Learning}
 \label{sec:curriculumResults}
