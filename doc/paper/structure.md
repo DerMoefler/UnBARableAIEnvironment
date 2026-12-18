@@ -7,15 +7,15 @@
    - Scrum
    - Kommunikation
    - Zeitstrahl
-3. Vorbereitung (Dorian)
-   - Grundlagen (Dorian)
+3. Vorbereitung (Dorian) -
+   - Grundlagen (Dorian) -
      - RL (Lukas)
-     - 4 Arten von ML (Dorian)
+     - 4 Arten von ML (Dorian) -
    - 4 Gewinnt
      - DQN (Lukas)
      - PPO (Lennart)
      - MCTS (Ron)
-     - Bilderkennung (Dorian)
+     - Bilderkennung (Dorian) -
    - Wahl des Spiels (Lennart)
      - ausgeschlossene Spiele
        - Showdown (Lennart)
