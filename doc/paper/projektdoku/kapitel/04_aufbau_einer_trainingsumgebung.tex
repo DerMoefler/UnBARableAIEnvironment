@@ -30,6 +30,7 @@ Die explizit als UnBARableAI benannte Komponente ist dabei, wie im Komponentendi
 Das Training bzw. auch die spätere Inferenz des neuronalen Netzes finden daher nicht in der UnBARableAI Komponente statt.
 Diese dient lediglich als Schnittstelle.
 Die \ac{IPC} Mechanismen der Synchronisation beider Prozesse und des Datenaustauschs über Shared-Memory werden in den Kapiteln \ref{sec:synchronisation} bzw. \ref{sec:shared-memory} genauer erklärt.
+Damit diese Mechanismen möglichst wiederverwendbar auf beiden Seiten sind, werden entsprechende Komponenten in C++ geschrieben und mithilfe von \textit{pybind} \cite{jakob2017pybind11} in einem Python-Package zur Verfügung gestellt.
 
 Der Trainings-Prozess ist dabei der übergeordnete Prozess, welcher die Engine mit der UnBARableAI benutzt.
 Dabei könnte ein Trainings-Prozess mehrere Engine-Prozesse nutzen (siehe Kapitel \ref{sec:parallelisierung}).
@@ -175,3 +176,21 @@ Unter der Annahme, eine eigene Implementierung auf Basis des \ac{POSIX} Shared-M
 Diese Entscheidung wird im Kapitel \ref{sec:reflexion} genauer betrachtet und reflektiert.
 Die folgenden Unterkapitel legen dar, wie die eigene Implementierung des Shared-Memory ausfällt.
 
+\subsection{Grundlagen der eigenen Implementierung}
+Zu Beginn der Erklärung zum eigenen Shared-Memory erfolgt in diesem Kapitel ein kurzer Überblick, welcher in den folgenden Unterkapiteln ausgeführt wird.
+
+Prinzipiell sind bei der Implementierung zwei übergeordnete Module entstanden: die Abstraktion des Shared-Memory, welche es erlaubt Instanzen unterstützter Klassen zu schreiben und zu lesen, sowie ein Serialisierungs-Mechanismus, welcher zur Compile-Zeit die Definition zur Serialisierung bzw. Deserialisierung solcher Klassen zur Verfügung stellt.
+
+Wie bereits in vorigen Kapitel beschrieben, nutzt das Shared-Memory im Kern die \ac{POSIX} Implementierung. 
+Dies wird durch die Klasse \textit{SharedMemoryPosix} abstrahiert, welche es erlaubt, Segmente einer bestimmten Größe anzulegen, zu beschreiben (solange ausreichend Platz verfügbar ist) und zu löschen.
+Die Klasse \textit{SharedMemory} verwendet das auf Byte-Ebene operierende \textit{SharedMemoryPosix}, um anstelle roher Bytes nun Instanzen von unterstützten Typen zu schreiben, lesen und löschen.
+Die letzte Abstraktionsebene wird von der Klasse \textit{BarSharedMemory} implementiert, welche anstelle generischer Typen das \textit{SharedMemory} mit den benötigten Typen verwendet, und explizite Funktionen z.B. für das Setzen des \textit{EngineStatus} zur Verfügung stellt.
+
+Die Serialisierung bietet eine Bibliothek, mit der zur Compile-Zeit die Serialisierung bzw. Deserialisierung definiert werden kann.
+Dabei können entweder wie z.B. für fundamentale Typen eigenen Funktionen geschrieben werden, oder \textit{Fields} definiert werden und, sofern die Typen jedes \textit{Fields} die Serialisierung unterstützten, lediglich eine Funktion zur Konstruktion des Typen aus den \textit{Fields} angegeben werden.
+Bei solchen Typen ist es darüber hinaus möglich anzugeben, ob sie als Teil des Hauptsegments serialisiert werden sollen, oder ob sie ein eigenes Segment erhalten sollen.
+Die Typen der \textit{Fields} können dabei selbst solche zusammengesetzten Typen sein.
+Ein \textit{Field} kann dabei entweder ein \textit{SingleField} sein, also einen einzelnen Wert haben, oder, wie z.B bei einer Liste, ein \textit{MultiField} sein, welches eine unbestimmte Anzahl an Instanzen des dem \textit{MultiField} zugrundeliegenden Typen beinhaltet.
+Für ein solches \textit{MultiField} muss ein \textit{LengthField} angegeben werden, wobei es sich um ein \textit{SingleField} mit dem Typen \textit{std::size\_t} handeln muss.
+
+Zur Laufzeit kann auf Basis der Serialisierungs-Definition eine Instanz der Klasse \textit{Layout} erzeugt werden, welche Informationen zu Feldgrößen, Segmenten etc. trägt.
