@@ -1,7 +1,7 @@
 \chapter{Aufbau einer Trainingsumgebung}\label{chap:aufbau-einer-trainingsumgebung}
 In diesem Kapitel wird der Aufbau einer Trainingsumgebung für \acl{BAR} betrachtet.
 Dabei wird in Kapitel \ref{sec:architektur} zunächst die grundlegende Architektur vorgestellt.
-Anschließend werden in den Kapiteln \ref{sec:environment}, \ref{sec:synchronisation} und \ref{sec:shared-memory} die einzelnen Komponenten vorgestellt.
+Anschließend werden in den darauf folgenden Kapiteln die einzelnen Komponenten bzw. Schnittstellen vorgestellt.
 Der Begriff der Trainingsumgebung bezieht sich in diesem Kontext auf sämtliche benötigte Komponenten wie z.B. der Schnittstelle zur Engine, dem Training selbst, etc.
 Das in Kapitel \ref{sec:environment} vorgestellte Environment bezieht sich hingegen explizit auf die in Kapitel \ref{sec:reinforcement-learning} genannte \ac{RL}-Umgebung.
 \section{Architektur}\label{sec:architektur}
@@ -10,10 +10,29 @@ Die einzelnen Komponenten können Abbildung \ref{fig:komponentendiagramm} entnom
 \begin{figure}[H]
   \centering
   \includegraphics[width=1\textwidth]{komponentendiagramm.png}
-  \caption[Komponentendiagramm]{Ausführliche Bildunterschrift.}
+  \caption[Komponentendiagramm]{Komponentendiagramm der gesamten Trainingsumgebung}
   \label{fig:komponentendiagramm}
 \end{figure}
-Das Environment und Training werden in den Kapiteln \ref{sec:environment} respektive \ref{chap:training} ausführlich erklärt.
+
+Prinzipiell existieren vier Komponenten, wobei es sich bei der \textit{Engine}, wie im Kapitel \ref{sec:beyond-all-reason} zu \ac{BAR} benannt, um die Recoil Engine handelt.
+Diese wird im Prinzip als gegeben angenommen und nur minimal modifiziert.
+Die Recoil Engine ist dabei in C++ geschrieben.
+Die Komponente \textit{UnBARableAI} wird in die Engine eingebunden und ebenfalls in C++ geschrieben.
+Eine genauere Erklärung hierzu bietet Kapitel \ref{sec:skirmish-ai}, allerdings sei an dieser Stelle gesagt, dass eine von der Recoil Engine zur Verfügung gestellte Schnittstelle benutzt wird, um die UnBARableAI einzubinden.
+Sie wird als Teil der Recoil Engine kompiliert und läuft innerhalb des Engine-Prozesses.
+Die beiden genannten Komponenten bilden also einen einzigen Prozess ab.
+
+Die Komponenten \textit{Environment} und \textit{Training} bilden einen zweiten, eigenständigen Prozess und werden in den Kapiteln \ref{sec:environment} respektive \ref{chap:training} ausführlich erklärt.
+Diese werden in Python geschrieben, da hier die \ac{ML}-Bibliothek \textit{Pytorch} \cite{pytorch_website} genutzt werden kann. 
+Quelle \cite{secondtalent2026pytorch} bietet aktuelle Kennzahlen, aus welchen sich ablesen lässt, dass Pytorch aktuell die verbreitetste \ac{ML}-Bibliothek ist, weshalb sich für diese entschieden wurde.
+Das Training der \ac{KI} findet in diesem übergeordneten Python-Prozess mit den Komponenten Environment und Training statt.
+Die explizit als UnBARableAI benannte Komponente ist dabei, wie im Komponentendiagramm (Abbildung \ref{fig:komponentendiagramm}) dargestellt, für die Kommunikation des Spielzustandes an den Trainings-Prozess verantwortlich sowie die Ausführung der im Trainings-Prozess berechneten Aktionen.
+Das Training bzw. auch die spätere Inferenz des neuronalen Netzes finden daher nicht in der UnBARableAI Komponente statt.
+Diese dient lediglich als Schnittstelle.
+Die \ac{IPC} Mechanismen der Synchronisation beider Prozesse und des Datenaustauschs über Shared-Memory werden in den Kapiteln \ref{sec:synchronisation} bzw. \ref{sec:shared-memory} genauer erklärt.
+
+Der Trainings-Prozess ist dabei der übergeordnete Prozess, welcher die Engine mit der UnBARableAI benutzt.
+Dabei könnte ein Trainings-Prozess mehrere Engine-Prozesse nutzen (siehe Kapitel \ref{sec:parallelisierung}).
 
 \section{Environment}\label{sec:environment}
 In diesem Kapitel wird das Environment vorgestellt, welches die Schnittstelle zwischen der Engine und dem Training darstellt. Bei dem Environment wird sich an das Konzept des Gymnasiums gehalten, um eine standardisierte Lernumgebung zu schaffen \cite{towers2024gymnasium}. 
@@ -73,11 +92,11 @@ Das Lua Gadget, welches zu dem \ac{BAR} Code hinzugefügt wurde (vgl. \cref{sec:
 \item \texttt{unbarable\_max\_steps}: die maximale Anzahl an Schritten einer Episode, nach der das Gadget die Episode als truncated beendet
 \end{itemize}
 
-Neben dem Gadget erhält auch die eigene Skirmish-AI (siehe \cref{sec:skirmish-ai}) Optionen aus dem Startscript. Dazu gehören das Intervall in Frames, in dem die AI eine neue Observation schreibt (\texttt{unbarable\_update\_interval\_frames}), der Frame des ersten Updates (\texttt{unbarable\_first\_update\_frame}), die Schrittweite einer Bewegungsaktion (\texttt{unbarable\_move\_step\_size}) sowie die Namen der verwendeten Einheitentypen.
+Neben dem Gadget erhält auch die eigene Skirmish-AI (siehe \cref{sec:skirmish-ai}) Optionen aus dem Startscript. Dazu gehören das Intervall in Frames, in dem die AI eine neue Observation schreibt (\texttt{unbarable\_update\_interval\_frames}), der Frame des ersten Updates (\texttt{unbarable\_first\_update\_frame}), die Schrittweite einer Bewegungsaktion (\texttt{unbarable\_\-move\_\-step\_\-size}) sowie die Namen der verwendeten Einheitentypen.
 
 Im Trainingsmodus wird die Spielgeschwindigkeit über die Modoptions \texttt{minSpeed}, \texttt{maxSpeed} und \texttt{startSpeed} stark erhöht. Da die Engine ohnehin auf den Trainingsprozess wartet (siehe \cref{sec:synchronisation}), läuft das Spiel dadurch so schnell, wie der Trainingsprozess Aktionen berechnen kann. Zusätzlich wird im Trainingsmodus die Engine-Variante \texttt{spring-headless} ohne grafische Ausgabe gestartet, während für ein Spiel gegen einen Menschen die Variante \texttt{spring} mit \ac{GUI} und normaler Spielgeschwindigkeit verwendet wird.
 
-Ist das Startscript erstellt, legt die EngineSession pro von der KI gesteuertem Team einen \ac{gRPC}-Server und ein Shared-Memory an. Der Name des Shared-Memory wird dem Engine-Prozess über die Umgebungsvariable \texttt{UNBARABLEAI\_SHM\_NAME\_<TeamID>} übergeben. Anschließend wird die Engine mit dem Startscript, dem \enquote{bar-data} Ordner als Isolation-Verzeichnis und einem eigenen Schreibverzeichnis pro Engine-Instanz als Unterprozess gestartet.
+Ist das Startscript erstellt, legt die EngineSession pro von der KI gesteuertem Team einen \ac{gRPC}-Server und ein Shared-Memory an. Der Name des Shared-Memory wird dem Engine-Prozess über die Umgebungsvariable \texttt{UNBARABLEAI\_\-SHM\_\-NAME\_\-<TeamID>} übergeben. Anschließend wird die Engine mit dem Startscript, dem \enquote{bar-data} Ordner als Isolation-Verzeichnis und einem eigenen Schreibverzeichnis pro Engine-Instanz als Unterprozess gestartet.
 
 \subsection{UnBARableAI Skirmish-AI}\label{sec:skirmish-ai}
 Die Recoil Engine bietet eine Schnittstelle für sogenannte Skirmish-AIs. Das sind Programme, die als Bibliothek von der Engine geladen werden und ein Team im Spiel steuern. Die mitgelieferten Gegner wie die SimpleAI sind ebenfalls über diese Schnittstelle angebunden. Für dieses Projekt wurde in der Recoil Engine eine eigene Skirmish-AI mit dem Namen \enquote{UnBARableAI} implementiert \cite{recoil_engine_code}. Diese trifft selbst keine Entscheidungen, sondern dient nur als Bindeglied zwischen dem Spiel und dem Trainingsprozess.
