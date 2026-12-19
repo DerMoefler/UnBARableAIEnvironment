@@ -74,9 +74,6 @@ Der Curriculum Zustand wird gespeichert, sodass das Netz hier ebenfalls weitertr
 
 \section{Self Play}
 \label{sec:selfPlay}
-
-\section{Self Play}
-\label{sec:selfPlay}
 Bei den bisher beschriebenen Szenarien tritt die KI gegen die in \ac{BAR} mitgelieferte SimpleAI an. Dieser Ansatz hat zwei Nachteile. Zum einen kann die KI höchstens so gut werden, wie es nötig ist, um diesen festen Gegner zu schlagen. Zum anderen lernt sie dabei Strategien, die gezielt Schwächen der SimpleAI ausnutzen, aber gegen andere Gegner nicht unbedingt funktionieren.
 
 Beim Self Play tritt die KI stattdessen gegen sich selbst an. Wird die KI besser, wird dadurch auch ihr Gegner besser, sodass die Schwierigkeit mit dem Training mitwächst. Bereits TD-Gammon hat auf diese Weise durch Spiele gegen sich selbst das Spiel Backgammon auf einem Niveau nahe den besten menschlichen Spielern gelernt \cite{tesauro1995tdgammon}. Auch AlphaGo Zero wurde ausschließlich durch Self Play trainiert, ohne menschliche Partien als Trainingsdaten \cite{silver2017masteringgo}. Im \ac{RTS}-Bereich wurde Self Play unter anderem für AlphaStar in StarCraft II \cite{alphastarPaper} eingesetzt.
