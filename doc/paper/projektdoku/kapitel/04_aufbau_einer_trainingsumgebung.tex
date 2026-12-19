@@ -95,9 +95,28 @@ Die Aktionen, die die KI pro Einheit ausführen kann, sind \enquote{nichts tun},
 
 
 \section{Synchronisation}\label{sec:synchronisation}
-Die Trainingsumgebung und der Engine-Prozess, der das Spiel simuliert, müssen aufeinander abgestimmt werden. Eine Möglichkeit ist es den Engine Prozess weiterlaufen zu lassen während die Trainingsumgebung eine Action auswählt. Dies hat jedoch den Nachteil, dass die Observation, auf welcher basierend die Aktion ausgewählt wurde und die Observation, zu der die Aktion im Spiel getätigt wird, nicht übereinstimmen. Zum Beispiel kann sich ein Gegner aus dem Sichtradius bewegen, während die Trainingsumgebung noch eine Aktion auswählt. Eine attack Aktion die diesen Gegner angreifen sollte hätte somit keine Wirkung mehr. Aus diesem Grund wurde entschieden den Trainingsprozess und Engine-Prozess synchron laufen zu lassen. Dadurch wartet der Engine-Prozess bis der Trainingsprozess sich entschieden hat welche Aktion er tätigt. Wie diese Synchronisation funktioniert wird im Folgenden beschrieben. 
+Die Trainingsumgebung und der Engine-Prozess, der das Spiel simuliert, müssen aufeinander abgestimmt werden. Eine Möglichkeit ist es, den Engine-Prozess weiterlaufen zu lassen, während die Trainingsumgebung eine Aktion auswählt. Dies hat jedoch den Nachteil, dass die Observation, auf deren Grundlage die Aktion ausgewählt wurde, und der Spielzustand, in dem die Aktion ausgeführt wird, nicht übereinstimmen. Zum Beispiel kann sich ein Gegner aus dem Sichtradius bewegen, während die Trainingsumgebung noch eine Aktion auswählt. Eine Angriffsaktion auf diesen Gegner hätte somit keine Wirkung mehr. Zudem hinge das Ergebnis eines Trainings dann von der Rechenleistung des verwendeten Rechners ab. Aus diesem Grund wurde entschieden, den Trainingsprozess und den Engine-Prozess synchron laufen zu lassen. Der Engine-Prozess wartet also, bis der Trainingsprozess entschieden hat, welche Aktion getätigt wird. Wie diese Synchronisation funktioniert, wird im Folgenden beschrieben.
 
-In \cref{fig:sequenzdiagramm} ist der Ablauf zwischen Engine und Trainingsprozess zu sehen.
+\subsection{Aufteilung in Daten und Steuerung}
+Für den Austausch zwischen den beiden Prozessen werden zwei Mechanismen kombiniert. Die eigentlichen Nutzdaten, also die Observation und die Aktionen, werden über das Shared-Memory ausgetauscht (siehe \cref{sec:shared-memory}). Das Shared-Memory alleine bietet jedoch keine Möglichkeit, den jeweils anderen Prozess darüber zu informieren, dass neue Daten vorliegen. Ohne einen zusätzlichen Mechanismus müsste ein Prozess das Shared-Memory dauerhaft abfragen (Polling), was unnötig Rechenzeit verbraucht.
+
+Für die Steuerung wird daher \ac{gRPC} verwendet. Dabei handelt es sich um ein Open-Source-Framework für \acp{RPC}, bei dem ein Client Methoden eines Servers so aufrufen kann, als wären es lokale Funktionen \cite{grpcIntro}. Die Schnittstelle wird in einer Protocol-Buffers-Datei definiert, aus der der Code für Client und Server generiert wird \cite{grpcIntro}. Für dieses Projekt reicht eine einzige Methode \texttt{handleEventUpdate} aus, die weder Parameter noch Rückgabewerte besitzt (vgl. \texttt{UnBARableAI.proto} aus \cite{environment_cpp_code}). Der Aufruf selbst ist das Signal, dass neue Daten im Shared-Memory liegen. Die Rückkehr des Aufrufs ist das Signal, dass die Aktionen geschrieben wurden.
+
+Der \ac{gRPC}-Server läuft im Trainingsprozess, der Client in der Skirmish-AI. Der Server wird auf einem vom Betriebssystem frei gewählten Port gestartet. Diese Portnummer wird beim Anlegen in das Shared-Memory geschrieben, sodass die Skirmish-AI sie dort auslesen kann und keine festen Ports konfiguriert werden müssen. Dadurch können auch mehrere Engines gleichzeitig laufen (vgl. \cref{sec:parallelisierung}).
+
+\subsection{Ablauf eines Schritts}
+Ein Schritt läuft wie folgt ab:
+\begin{enumerate}
+\item Die Engine simuliert das Spiel, bis ein Update-Frame erreicht ist. Update-Frames sind der Frame des ersten Updates sowie danach jeder weitere Frame im Abstand des konfigurierten Update-Intervalls.
+\item Die Skirmish-AI schreibt die aktuelle Observation, also die Daten aller sichtbaren Einheiten, in das Shared-Memory.
+\item Die Skirmish-AI ruft \texttt{handleEventUpdate} auf. Dieser Aufruf blockiert, sodass die Engine an dieser Stelle stehen bleibt.
+\item Im Trainingsprozess wird der Aufruf registriert und die wartende Step- bzw. Reset-Funktion des Environments geweckt.
+\item Das Environment liest die Observation aus dem Shared-Memory, berechnet den Reward und gibt beides an das Training zurück. Die Policy wählt die nächsten Aktionen aus.
+\item Beim nächsten Aufruf der Step-Funktion schreibt das Environment die Aktionen in das Shared-Memory und gibt das Update frei (\texttt{ack\_update}).
+\item Der \texttt{handleEventUpdate}-Aufruf kehrt zurück. Die Skirmish-AI liest die Aktionen aus dem Shared-Memory, führt sie aus und die Engine simuliert weiter bis zum nächsten Update-Frame.
+\end{enumerate}
+
+In \cref{fig:sequenzdiagramm} ist dieser Ablauf zwischen Engine und Trainingsprozess nochmal als Sequenzdiagramm dargestellt.
 
 \begin{figure}[H]
   \centering
@@ -106,15 +125,18 @@ In \cref{fig:sequenzdiagramm} ist der Ablauf zwischen Engine und Trainingsprozes
   \label{fig:sequenzdiagramm}
 \end{figure}
 
-Die Synchronisation wird mithilfe von \ac{gRPC} umgesetzt. Dafür wird auf der Python-Seite für jedes von der UnBARableAI gesteuerte Team ein eigener \ac{gRPC}-Server gestartet (vgl. \texttt{grpc\_server.py} aus \cite{environment_code}). Die in der Engine integrierte UnBARableAI fungiert dabei als Client.
+Im Trainingsprozess ist dieses Warten mit einer Bedingungsvariable (\texttt{threading.Condition}) umgesetzt \cite{pythonThreadingCondition}. Der Server zählt, wie viele Aufrufe angekommen sind und bis zu welchem Aufruf bereits eine Freigabe erfolgt ist. Der Thread, der den \ac{gRPC}-Aufruf bearbeitet, wartet, bis seine Nummer freigegeben wurde. Die Step-Funktion wartet umgekehrt, bis ein neuer Aufruf angekommen ist (vgl. \texttt{grpc\_server.py} aus \cite{environment_code}).
 
-Wenn ein update Frame erreicht ist, wird zunächst die aktuelle Observation erstellt. Anschließend ruft die UnBARableAI die Methode \texttt{waitForPython()} auf. Diese sendet über den \ac{gRPC}-Client eine Anfrage an die Methode \texttt{handleEventUpdate()} des Python-Servers. Da es sich um einen synchronen Funktionsaufruf handelt, wartet die UnBARableAI auf die Antwort des Servers. Dadurch wird auch die weitere Ausführung der Spielsimulation an dieser Stelle blockiert.
+\subsection{Zustände und Zeitüberschreitungen}
+Zusätzlich wird im Shared-Memory ein Zustand der Engine gespeichert. Beim Anlegen des Shared-Memory ist dieser \texttt{STARTING}. Im ersten Update-Frame setzt die Skirmish-AI den Zustand auf \texttt{READY} und wartet ohne Zeitbegrenzung auf den Trainingsprozess, da das Laden der Engine unterschiedlich lange dauern kann. Danach ist der Zustand \texttt{RUNNING}. Für alle weiteren Aufrufe gilt in der Skirmish-AI eine Zeitbegrenzung von 30 Sekunden und im Trainingsprozess von 60 Sekunden. Läuft eine Zeitbegrenzung ab, wird ein Fehler protokolliert bzw. im Trainingsprozess ein Fehler ausgelöst, sodass ein abgestürzter Prozess nicht zu einem dauerhaften Stillstand führt.
 
-Auf der Python-Seite wird die eingehende Anfrage registriert und eine fortlaufende Update-ID vergeben. Mithilfe einer \texttt{threading.Condition} wird die Trainingsumgebung, die zuvor mit \texttt{wait\_for\_next\_update()} auf eine Aktualisierung gewartet hat, benachrichtigt. Der Server hält die Antwort an den Client jedoch weiterhin zurück.
+\subsection{Ende einer Episode}
+Das Ende einer Episode wird vom Lua Gadget bestimmt. Hat ein Team keine Einheiten mehr, sendet das Gadget an jede Skirmish-AI eine Nachricht mit dem Ergebnis aus Sicht des jeweiligen Teams (\enquote{win} oder \enquote{loss}). Wird die maximale Anzahl an Schritten erreicht, sendet es stattdessen \enquote{truncated}. 
 
+Empfängt die Skirmish-AI diese Nachricht, schreibt sie eine letzte, terminale Observation in das Shared-Memory, setzt den Zustand auf \texttt{GAME\_WON}, \texttt{GAME\_LOST} oder \texttt{TRUNCATED} und ruft ein letztes Mal \texttt{handleEventUpdate} auf. Das Environment erkennt am Zustand, ob die Episode terminated oder truncated ist (vgl. \cref{sec:environment}), und berechnet den letzten Reward. Erhält die Skirmish-AI das Signal zum Beenden, ohne vorher eine solche Nachricht bekommen zu haben, wird die Episode sicherheitshalber als verloren gewertet.
 
-
-
+\subsection{Mehrere gesteuerte Teams}
+Werden beide Teams von der UnBARableAI gesteuert, wie beim Self Play (siehe \cref{sec:selfPlay}), besitzt jedes Team einen eigenen \ac{gRPC}-Server und ein eigenes Shared-Memory. Die Engine ruft die beiden Skirmish-AIs innerhalb eines Frames nacheinander auf. Da der Aufruf der ersten AI blockiert, bis der Trainingsprozess ihn freigibt, kann die zweite AI erst danach ihre Observation schreiben. Das Environment wechselt deshalb bei jedem Aufruf der Step-Funktion das aktive Team. Ein Schritt der Episode ist abgeschlossen, sobald alle gesteuerten Teams einmal gehandelt haben. Am Ende einer Episode wird die terminale Observation jedes Teams einzeln abgeholt und freigegeben, da das Gadget die Nachrichten nacheinander verschickt.
 
 \section{Shared-Memory}\label{sec:shared-memory}
 Shared-Memory ist grundsätzlich einer der schnellsten \ac{IPC}-Methoden, bei dem sich zwei Prozesse denselben Arbeitsspeicher-Bereich teilen.
