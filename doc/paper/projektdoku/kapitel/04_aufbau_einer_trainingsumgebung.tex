@@ -64,10 +64,31 @@ Das Startscript wird in der Klasse StartScriptBuilder (vgl. \texttt{startscript\
 \item weitere Spielregeln
 \end{itemize}
 
-Das Lua Gadget, welches zu dem \ac{BAR} Code hinzugefügt wurde (vgl. \cref{sec:bardataordner}), ermöglicht noch mehr Einstellmöglichkeiten im Startscript, dazu gehört:
+Das Lua Gadget, welches zu dem \ac{BAR} Code hinzugefügt wurde (vgl. \cref{sec:bardataordner}), ermöglicht noch mehr Einstellmöglichkeiten im Startscript. So können am Anfang jedes Spiels die Commander entfernt werden und eine definierte Anzahl an Startunits gespawnt werden. So kann ermöglicht werden, dass vorgegebene Trainingszenarien (zum Beispiel 3 Pawns gegen 3 Pawns) simuliert werden können und das bauen anderer Units komplett ausgestellt werden kann. 
+
+Wenn der Engine Prozess gestartet wird, wird dafür die ausführbare Datei \texttt{spring-headless} verwendet. Im Gegensatz zur regulären Engine \texttt{spring} verzichtet diese auf die grafische Darstellung des Spiels. Dadurch werden keine Ressourcen für das Rendern der Spielgrafik benötigt, was insbesondere beim parallelen Ausführen mehrerer Trainingsumgebungen von Vorteil ist.
+
+\subsection{AI-API}
+Bestehende Skirmish AIs, wie die BARbarianAI, können über die Skirmish AI Schnittstelle mit der game Engine interagieren. Über dieselbe Schnittstelle wird auch die UnBARableAI eingebunden \cite{recoil_engine_code}. Die UnBARableAI ist die Schnittstelle für die Trainingsumgebung. Sie liest den aktuellen Spielzustand aus der Engine aus und führt Aktionen im Spiel aus, die von der Trainingsumgebung gesendet werden.
+
 
 \section{Synchronisation}\label{sec:synchronisation}
-Die Trainingsumgebung und der Engine-Prozess, der das Spiel simuliert, müssen aufeinander abgestimmt werden. Eine Möglichkeit ist es den Engine Prozess weiterlaufen zu lassen während die Trainingsumgebung eine Action auswählt. Dies hat jedoch den Nachteil, dass die Observation, auf welcher basierend die Aktion ausgewählt wurde und die Observation, zu der die Aktion im Spiel getätigt wird, nicht übereinstimmen. Zum Beispiel kann sich ein Gegner aus dem Sichtradius bewegen, während die Trainingsumgebung noch eine Aktion auswählt. Eine attack Aktion die diesen Gegner angreifen sollte hätte somit keine Wirkung mehr. Aus diesem Grund wurde entschieden den Trainingsprozess und Engine-Prozess synchron laufen zu lassen. Dadurch wartet der Engine-Prozess bis der Trainingsprozess sich entschieden hat welche Aktion er tätigt. Wie diese Synchronisation funktioniert wird im Folgenden beschrieben.
+Die Trainingsumgebung und der Engine-Prozess, der das Spiel simuliert, müssen aufeinander abgestimmt werden. Eine Möglichkeit ist es den Engine Prozess weiterlaufen zu lassen während die Trainingsumgebung eine Action auswählt. Dies hat jedoch den Nachteil, dass die Observation, auf welcher basierend die Aktion ausgewählt wurde und die Observation, zu der die Aktion im Spiel getätigt wird, nicht übereinstimmen. Zum Beispiel kann sich ein Gegner aus dem Sichtradius bewegen, während die Trainingsumgebung noch eine Aktion auswählt. Eine attack Aktion die diesen Gegner angreifen sollte hätte somit keine Wirkung mehr. Aus diesem Grund wurde entschieden den Trainingsprozess und Engine-Prozess synchron laufen zu lassen. Dadurch wartet der Engine-Prozess bis der Trainingsprozess sich entschieden hat welche Aktion er tätigt. Wie diese Synchronisation funktioniert wird im Folgenden beschrieben. 
+
+In \cref{fig:sequenzdiagramm} ist der Ablauf zwischen Engine und Trainingsprozess zu sehen.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\textwidth]{sequenzdiagramm.png}
+  \caption[Sequenzdiagramm]{Sequenzdiagramm zur beschreibung der Synchronisation zwischen Engine- und Trainingsprozess}
+  \label{fig:sequenzdiagramm}
+\end{figure}
+
+Die Synchronisation wird mithilfe von \ac{gRPC} umgesetzt. Dafür wird auf der Python-Seite für jedes von der UnBARableAI gesteuerte Team ein eigener \ac{gRPC}-Server gestartet (vgl. \texttt{grpc\_server.py} aus \cite{environment_code}). Die in der Engine integrierte UnBARableAI fungiert dabei als Client.
+
+Wenn ein update Frame erreicht ist, wird zunächst die aktuelle Observation erstellt. Anschließend ruft die UnBARableAI die Methode \texttt{waitForPython()} auf. Diese sendet über den \ac{gRPC}-Client eine Anfrage an die Methode \texttt{handleEventUpdate()} des Python-Servers. Da es sich um einen synchronen Funktionsaufruf handelt, wartet die UnBARableAI auf die Antwort des Servers. Dadurch wird auch die weitere Ausführung der Spielsimulation an dieser Stelle blockiert.
+
+Auf der Python-Seite wird die eingehende Anfrage registriert und eine fortlaufende Update-ID vergeben. Mithilfe einer \texttt{threading.Condition} wird die Trainingsumgebung, die zuvor mit \texttt{wait\_for\_next\_update()} auf eine Aktualisierung gewartet hat, benachrichtigt. Der Server hält die Antwort an den Client jedoch weiterhin zurück.
 
 
 
