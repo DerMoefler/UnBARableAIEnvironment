@@ -1,12 +1,37 @@
-\chapter{Fazit und Ausblick}\label{chap:fazit-und-ausblick}
+\chapter{Fazit und Ausblick}
+\label{chap:fazit-und-ausblick}
 
-\section{Fazit}\label{sec:fazit}
-Was wurde erreicht, was nicht?
+\section{Zusammenfassung und Bewertung der Ergebnisse}
+\label{sec:fazit}
 
-\section{Reflexion}\label{sec:reflexion}
+Ziel dieses Projekts war es, eine \ac{KI} zu entwickeln, die durch Reinforcement Learning eigenständig Einheiten in \ac{BAR} steuern kann. Dafür sollte eine Trainingsumgebung entstehen, die das Spiel mit einem Multi-Agenten-Lernalgorithmus verbindet. Rückblickend konnten alle dafür notwendigen technischen Grundlagen umgesetzt werden. Eine durchgehend erfolgreiche Spielweise konnte aber nicht vollständig erreicht werden.
 
-\section{Lessons Learned}\label{sec:lessons-learned}
-Erfahrungen aus der Zusammenarbeit im Team.
+Ein wesentlicher Bestandteil der Arbeit war die Entwicklung der Schnittstelle zwischen der Recoil Engine und dem Trainingsprozess. Mit dem eigenen Environment und der Datenübertragung über das Shared-Memory wurde eine Möglichkeit geschaffen, den Spielzustand an den Trainingsprozess zu übertragen und die ausgewählten Aktionen wieder im Spiel auszuführen. Auch die Synchronisation der beiden Prozesse mittels gRPC konnte umgesetzt werden. Damit war es möglich, den Spielverlauf kontrolliert durch den Trainingsprozess steuern zu lassen.
 
-\section{Ausblick}\label{sec:ausblick}
-Mögliche Weiterentwicklungen.
+Auf dieser Grundlage wurde das Training mit \ac{MAPPO} implementiert. Die Agenten erhalten individuelle Beobachtungen und lernen anhand einer gemeinsamen Rewardfunktion, welche Aktionen für den Spielverlauf vorteilhaft sind. Zusätzlich wurden verschiedene Trainingsansätze umgesetzt, darunter die Parallelisierung mehrerer Spielinstanzen, Curriculum Learning und Self Play.
+
+Die Auswertung zeigt, dass sich die Leistung der Agenten im Verlauf des Trainings verbessern konnte. Sowohl der durchschnittliche Reward als auch die Siegesrate stiegen an. Diese Entwicklung blieb allerdings nicht stabil.
+
+Auch die zusätzlichen Trainingsansätze zeigen, dass es verschiedene Möglichkeiten gibt, den Lernprozess zu beeinflussen.
+
+Insgesamt wurde das Ziel, eine technische Grundlage für das Training einer Multi-Agenten-\ac{KI} in \ac{BAR} zu schaffen, erreicht. Die weitergehende Zielsetzung, eine zuverlässig und dauerhaft erfolgreiche Spielstrategie zu erlernen, konnte hingegen nicht vollständig erfüllt werden. Das Projekt hat dennoch gezeigt, dass sich ein komplexes Echtzeitstrategiespiel an einen Reinforcement-Learning-Algorithmus anbinden lässt und dass sich damit unterschiedliche Trainingsansätze untersuchen lassen.
+
+\section{Reflexion der Umsetzung}
+\label{sec:reflexion}
+
+Während der Entwicklung hat sich gezeigt, dass die technische Umsetzung einen deutlich größeren Anteil der Arbeit ausmacht, als zunächst angenommen wurde. Besonders die Integration in die bestehende Spiel-Engine war eine Herausforderung. Die Kommunikation zwischen zwei unabhängig laufenden Prozessen erforderte nicht nur einen geeigneten Datenaustausch, sondern auch eine zuverlässige Synchronisation. Fehler in diesem Bereich hätten dazu geführt, dass Aktionen auf Grundlage veralteter Beobachtungen ausgeführt werden.
+
+Die Entscheidung, Shared-Memory für den Austausch der eigentlichen Nutzdaten und gRPC für die Steuerung der Kommunikation zu verwenden, hat sich für die Architektur als sinnvoll erwiesen. Gleichzeitig bedeutete die eigene Implementierung des Shared-Memory einen zusätzlichen Entwicklungsaufwand. Rückblickend hätte vor dieser Entscheidung eine ausführlichere Untersuchung vorhandener Bibliotheken stattfinden können. Dadurch wäre möglicherweise Entwicklungszeit eingespart worden.
+
+Auch die Entwicklung des Trainings war eine Herausforderung. Besonders die Wahl einer geeigneten Reward-Konfiguration erwies sich als schwierig. Die Agenten sollen nicht einfach nur möglichst lange überleben, sondern lernen, den Gegner gezielt zu bekämpfen und das Spiel zu gewinnen. Es hat sich gezeigt, dass bereits kleine Änderungen an der Gewichtung der einzelnen Rewards das Verhalten der Agenten ändern können. Ein hoher Reward bedeutet dabei nicht automatisch, dass eine gute Spielstrategie entstanden ist.
+
+Insgesamt war die Entscheidung, zunächst eine eigene Trainingsumgebung aufzubauen und anschließend verschiedene Trainingsansätze darauf zu untersuchen, sinnvoll. Dadurch konnten technische Probleme unabhängig vom eigentlichen Lernalgorithmus betrachtet werden. Gleichzeitig wurde deutlich, dass für die Entwicklung einer leistungsfähigen Spiel-KI deutlich mehr Zeit für Experimente, Auswertung und die Stabilisierung des Trainings eingeplant werden muss.
+
+\section{Ausblick}
+\label{sec:ausblick}
+
+Die entwickelte Trainingsumgebung bietet verschiedene Möglichkeiten für eine Weiterentwicklung. Ein Ansatzpunkt ist die Verbesserung der Trainingsstabilität. Da die Agenten zeitweise Fortschritte erzielen können, diese jedoch nicht zuverlässig beibehalten, wäre eine systematische Untersuchung der Hyperparameter und der Reward-Gewichtung hilfreich, die Ursachen dieser Leistungseinbrüche besser zu verstehen.
+
+Darüber hinaus könnte die bisherige Steuerung einzelner Einheiten erweitert werden. Denkbar wäre beispielsweise, die ausgeklammerten Elemete, wie das Ressourcenmanagement, einzubeziehen. Die \ac{KI} würde dann nicht mehr nur vorhandene Einheiten steuern, sondern müsste zusätzlich Ressourcen verwalten und selbstständig neue Einheiten produzieren.
+
+Damit wäre ein weiterer Schritt in Richtung einer vollständigen Spiel-KI möglich. Die im Rahmen dieses Projekts entwickelte Trainingsumgebung und die gesammelten Erfahrungen mit Multi-Agenten-Reinforcement-Learning bilden dafür eine Grundlage.

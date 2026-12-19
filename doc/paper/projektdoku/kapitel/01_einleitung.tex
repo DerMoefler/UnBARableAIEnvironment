@@ -1,17 +1,52 @@
 \chapter{Einleitung}
 \label{chap:einleitung}
-\acl{KI} gewinnt aktuell weiter an Relevanz und wird in vielen Branchen eingesetzt. Das gilt für Large Language Models (LLMs), ebenso wie für \acl{RL}-Agenten, die in der Lage sind, komplexe Aufgaben zu lösen. In diesem Projekt wurde eine \ac{KI} für das \ac{RTS} Spiel \acl{BAR} entwickelt.
+
+Künstliche Intelligenz wird zunehmend dazu eingesetzt, Aufgaben zu lösen, bei denen nicht alle möglichen Situationen im Voraus bekannt sind. Besonders interessant ist dabei das Reinforcement Learning (\ac{RL}), bei dem ein Agent durch das Ausprobieren verschiedener Aktionen und die daraus entstehenden Rückmeldungen selbstständig lernen kann. Anstatt ihm eine feste Vorgehensweise vorzugeben, soll er eigenständig herausfinden, welche Entscheidungen zum gewünschten Ergebnis führen.
+
+Ein Anwendungsgebiet, in dem diese Fähigkeit interessant ist, sind Videospiele. Gerade Echtzeitstrategiespiele bieten eine Vielzahl möglicher Entscheidungen, da mehrere Einheiten gleichzeitig gesteuert werden müssen und sich die Spielsituation ständig verändert. In diesem Projekt wird untersucht, wie sich eine solche Aufgabe mit einer lernenden \ac{KI} umsetzen lässt. Als Grundlage dient das Echtzeitstrategiespiel \acl{BAR}.
+
 \section{Motivation}
-Als Inspiration galt das Video von Yosh zu dem Rennspiel \glqq Trackmania\grqq{} \cite{yoshTM}. In diesem Video wurde eine \ac{KI} mittels \acl{RL} von Grund auf trainiert, um das Spiel zu spielen und menschliche Rekorde zu schlagen. Das Ziel wurde im Laufe des Videos erreicht, was nach Angaben des Erstellers 3 Jahre gedauert hat \cite{yoshTM}.
 
-Besonders interessant war das Verhalten der KI, da es von Grund auf selbst den schnellsten Weg finden musste und etablierte Wege und Techniken nicht kannte. Dadurch hat es neue Wege gefunden, Sektionen schneller als Menschen zu überwinden, bei denen gedacht wurde, dass diese schon am Optimum waren.
+Die Idee zu diesem Projekt entstand unter anderem durch ein Video des Erstellers Yosh, in dem eine \ac{KI} für das Rennspiel \glqq Trackmania\grqq{} trainiert wurde \cite{yoshTM}. Das Besondere daran war, dass die \ac{KI} keine fertigen Streckenlösungen oder Strategien erhalten hat, sondern durch Reinforcement Learning selbst lernen musste, möglichst schnelle Runden zu fahren. Nach mehreren Jahren Training gelang es ihr schließlich, menschliche Rekorde zu übertreffen \cite{yoshTM}.
 
-Die unkonventionelle Art neue Strategien zu finden hat uns animiert ein Spiel zu finden, das viele Möglichkeiten bietet.
+Interessant war dabei vor allem, dass die \ac{KI} teilweise andere Lösungswege entwickelte als menschliche Spieler. Sie war nicht darauf angewiesen, bereits bekannte Strategien zu übernehmen, sondern konnte durch das Training eigene Ansätze finden.
 
-\section{Zielsetzung}
+Diese Erkenntnis soll auf ein komplexeres Spiel übertragen werden. Während bei Trackmania hauptsächlich die Steuerung eines einzelnen Fahrzeugs im Vordergrund steht, müssen in einem Echtzeitstrategiespiel mehrere Einheiten koordiniert werden. Dabei spielen unter anderem die Positionierung, die Auswahl von Angriffszielen und das Zusammenspiel der eigenen Einheiten eine Rolle.
 
-\section{Abgrenzung}
+Daraus entstand die Frage, ob eine \ac{KI} solche Entscheidungen ebenfalls durch eigenes Training erlernen kann und welche technischen Voraussetzungen dafür geschaffen werden müssen.
 
-\section{Methodik}
+\section{Zielsetzung und Aufgabenstellung}
 
-\section{Aufbau der Dokumentation}
+Das Ziel des Projekts ist die Entwicklung einer \ac{KI}, die eigenständig Einheiten in \ac{BAR} steuert und durch Reinforcement Learning eine möglichst erfolgreiche Spielweise entwickelt.
+
+Dafür muss eine geeignete Trainingsumgebung geschaffen werden, welche den aktuellen Spielzustand aus der Engine auslesen, für den Trainingsalgorithmus aufbereiten und die ausgewählten Aktionen wieder an das Spiel übermitteln kann. Die Kommunikation zwischen Spiel und Trainingsprozess muss dabei zuverlässig und schnell funktionieren.
+
+Für das Training wird Multi-Agent Proximal Policy Optimization (\ac{MAPPO}) eingesetzt. Dabei werden mehrere Agenten gleichzeitig trainiert, die jeweils die Steuerung einer eigenen Einheit übernehmen. Sie sollen lernen, ihre Aktionen so auszuwählen, dass sie gemeinsam das gegnerische Team besiegen.
+
+Neben der eigentlichen Trainingsimplementierung sollen verschiedene Lernprozesse untersucht werden. Dazu gehören die parallele Ausführung mehrerer Spielinstanzen um das Training zu beschleunigen, Curriculum Learning und Self Play. Anhand der Trainingsverläufe soll untersucht werden, wie sich diese Ansätze auf das Verhalten und die Leistung der Agenten auswirken.
+
+Das Projekt umfasst damit sowohl die Entwicklung der technischen Grundlage als auch die praktische Untersuchung des Reinforcement Learnings in einem Multi-Agenten-Szenario.
+
+\section{Projektumfang und Abgrenzung}
+
+\ac{BAR} bietet zahlreiche Möglichkeiten, die über die reine Steuerung einzelner Einheiten hinausgehen. Dazu gehören beispielsweise der Aufbau einer Wirtschaft, die Verwaltung von Ressourcen, die Produktion neuer Einheiten und die Koordination größerer Armeen.
+
+Im Rahmen dieses Projekts wird bewusst nur ein Teil dieser Spielmechaniken betrachtet. Der Schwerpunkt liegt auf dem Micromanagement bereits vorhandener Einheiten. Die Agenten sollen lernen, ihre Einheiten über das Spielfeld zu bewegen und gegnerische Einheiten zu bekämpfen.
+
+Das Ressourcenmanagement und die Produktion neuer Einheiten werden nicht durch die entwickelte \ac{KI} übernommen. Stattdessen werden die Startszenarios einer Episode vor dem Spielstart festgelegt. Dadurch lassen sich verschiedene Kampfsituationen gezielt untersuchen und miteinander vergleichen.
+
+Auch bei den möglichen Aktionen gibt es Einschränkungen. Die Agenten können sich in festgelegten Richtungen bewegen oder angreifen. Eine vollständige Steuerung sämtlicher Spielmechaniken ist nicht Bestandteil des Projekts.
+
+Der Fokus liegt außerdem auf dem Einsatz von \ac{MAPPO}. Andere Algorithmen werden im Rahmen der Vorbereitung betrachtet und teilweise praktisch erprobt, die eigentliche Trainingsumgebung für \ac{BAR} basiert jedoch auf diesem Verfahren.
+
+\section{Vorgehensweise und Aufbau der Dokumentation}
+
+Die Arbeit beginnt mit der Untersuchung der theoretischen Grundlagen des maschinellen Lernens und des Reinforcement Learnings. Verschiedene Algorithmen werden betrachtet und anhand kleinerer Beispiele untersucht. Dazu gehört auch eine praktische Umsetzung mit Vier Gewinnt, um Erfahrungen mit dem Training von Agenten zu sammeln.
+
+Anschließend werden verschiedene Videospiele hinsichtlich ihrer Eignung als Trainingsumgebung untersucht. Dabei spielen insbesondere die verfügbaren Schnittstellen und die Möglichkeiten zur Steuerung des Spiels eine Rolle. Auf Grundlage dieses Vergleichs wird \ac{BAR} als Zielumgebung ausgewählt.
+
+Mit diesen Erkenntnissen wird eine eigene Trainingsumgebung entwickelt. Diese verbindet die Spiel-Engine von \ac{BAR} mit dem Python-basierten Trainingsprozess. Dazu gehören eine eigene Skirmish-AI, das Environment sowie die Kommunikation und Synchronisation zwischen den beteiligten Prozessen.
+
+Nachdem die technische Grundlage geschaffen wurde, wird das Training mit \ac{MAPPO} durchgeführt. Dabei werden verschiedene Szenarien und Reward-Konfigurationen getestet. Zusätzlich werden Parallelisierung, Curriculum Learning und Self Play als Erweiterungen des Trainings untersucht und verwendet.
+
+Letztlich werden die Trainingsergebnisse ausgewertet und hinsichtlich ihrer Entwicklung betrachtet. Dabei werden unter anderem der Reward, die Siegesrate und die Entropie herangezogen.
