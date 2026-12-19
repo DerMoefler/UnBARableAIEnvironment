@@ -49,9 +49,28 @@ Schritt 2 aus der Environment-Loop, die in \cref{fig:envloop} abgebildet ist, ge
 \subsection{Zusammenführung des Trainings}\label{sec:zusammenführung-des-trainings}
 Für die parallele Datenerhebung wird jeder Umgebung ein eigener Rollout-Buffer zugeordnet. Nach Abschluss der Episoden werden zunächst für jede Umgebung getrennt die Returns und Advantages mittels \ac{GAE} berechnet. Erst anschließend werden die Buffer zu einem gemeinsamen Buffer zusammengeführt, indem die gültigen Übergänge aller Umgebungen entlang der Zeitachse aneinandergehängt und die bereits berechneten Returns unverändert übernommen werden. Auf dem zusammengeführten Buffer erfolgt anschließend ein einzelnes \ac{PPO}-Update.
 
-\section{Curriculum Learning}
-\label{sec:curriculum}
-Ron
+\section{Curriculum Learning}\label{sec:curriculum}
+Die Grundidee von Curriculum Learning besteht darin, beim Training nicht direkt mit dem Zielszenario zu beginnen, sondern mit einem leichteren Szenario zu beginnen und sich dem Zielszenario 
+schrittweise durch Steigerung der Schwierigkeit zu nähern.
+Die Motivation dahinter liegt darin, dass es in einem komplexen Szenario zu Beginn des Trainings so selten zu Erfolg kommt, dass die \ac{KI} nicht in der Lage ist, eine Strategie zu erlernen.
+
+Durch den Beginn mit einem leichteren Szenario können Fähigkeiten, wie z.B. den Gegner anzugreifen, schneller entwickelt und eine komplexere Strategie durch Steigerung der Schwierigkeit erlernt werden.
+Aufgrund zeitlicher Knappheit während der Trainingsphase des Projekts (siehe Kapitel \ref{chap:fazit-und-ausblick}) wurde die Implementierung vollständig mit der Webversion von Anthropics Claude erstellt.
+Dabei unterstützt das entstandene Training die Nutzung mehrerer Environments, welche jeweils einen eigenen Engine-Prozess verwenden.
+Es handelt sich dabei nicht um die Implementierung aus dem vorangestellten Kapitel \ref{sec:parallelisierung}, da sich diese zum Ende des Projekts in einem von Master divergierenden Branch befindet, das Curriculum Learning jedoch ausgehend vom Master Branch implementiert wurde, um weitere Divergenz zu vermeiden sowie die Änderungen auf dem Master Branch zu Nutzen.
+So greifen die Einheiten z.B. nicht mehr automatisch an, sondern nur durch explizite Verwendung der entsprechenden Action, ein Teilaspekt welcher das Curriculum Learning darüber hinaus überhaupt motiviert.
+
+Die Dimensionen des Netzwerks richten sich nach dem Zielszenario, sodass das Netz mit weniger Gegnereinheiten genutzt werden kann, aber ein oberes Limit besteht. 
+In der Konfiguration können nun \textit{Stufen} angegeben werden, in denen sowohl die eigene Armee als auch die gegnerische Armee definiert werden, wobei die Angabe der eigenen Armee optional ist und sonst aus dem Zielszenario entnommen wird.
+Theoretisch wäre es hier möglich, vollkommen andere Einheiten zu benutzen, das Training wurde allerdings nur genutzt, indem die Anzahl gegnerischer Einheiten gesteigert wird.
+Somit ist die Funktionalität der Änderung der Armeen ungetestet und kann nicht als funktional verifiziert werden.
+Das Training beginnt bei der ersten Stufe.
+Über das Fenster einer einstellbaren Zahl an Spielen (wobei eine Episode aus $n_{environments}$ Spielen besteht) wird die Siegesrate gemittelt, und ab einer einstellbaren Siegesrate $w_{promote}$ steigt die \ac{KI} auf die nächste Stufe auf.
+Nach einem Aufstieg wird das Fenster geleert, da nur Spiele der aktuellen Stufe zum Aufstieg beitragen sollen.
+Darüber hinaus ist es möglich, eine maximale Anzahl von Spielen für eine Stufe festzulegen, sodass es zum Aufstieg kommt, ohne dass die eingestellte Siegesrate erreicht wird.
+Dies verhindert Stagnation, kann aber dazu führen, dass die \ac{KI} auf eine Stufe gelangt, welche sie nicht bewältigen kann.
+
+Der Curriculum Zustand wird gespeichert, sodass das Netz hier ebenfalls weitertrainiert werden kann.
 
 \section{Self Play}
 \label{sec:selfPlay}
