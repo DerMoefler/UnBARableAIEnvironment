@@ -377,4 +377,11 @@ Auch die \textit{SharedMemory} Klasse benötigt zwangsläufig eine \textit{updat
 Darüber hinaus wird für jedes \textit{Serializable} ein \textit{Layout} gespeichert, sodass eine Neuberechnung dieses ebenfalls nötig ist.
 
 \subsection{BarSharedMemory}
-Abstraktion mit optionals und pybind
+Die letzte Abstraktionsebene stellt das \textit{BarSharedMemory} dar.
+Hierbei wird die \textit{SharedMemory} mit den benötigten Typen gekapselt.
+Relevant hierbei ist hauptsächlich, dass die Klassen \textit{UnitData} und \textit{Action}, welche die Daten für Einheiten und Aktionen abbilden, nicht direkt geschrieben werden.
+Stattdessen werden diese in \textit{std::optional} \cite{cppreference_optional} gekapselt.
+So kann bereits zur Erstellung des \textit{BarSharedMemory} Speicher für die eigenen Einheiten, eigenen Aktionen und generischen Einheiten allokiert werden, ohne bereits Daten schreiben zu müssen.
+
+Beim \textit{BarSharedMemory} handelt es sich um die einzige Klasse des gesamten Shared-Memory Moduls, welche über \textit{pybind} im Python-Package zur Verfügung gestellt wird.
+Dabei unterstützt \textit{pybind} die Verwendung von \textit{std::optional}, sodass auf der Python-Seite entweder \textbf{None} oder eine Instanz der erwarteten Klasse vorliegen.
