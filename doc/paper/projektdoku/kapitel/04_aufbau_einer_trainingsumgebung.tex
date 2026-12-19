@@ -322,8 +322,26 @@ Dabei ist zur Compile-Zeit bekannt, ob ein Typ unterstützt wird und ob dieser z
 Diese Eigenschaft wird u.a. im nächsten Kapitel genutzt, um trivial zu serialisierende Typen zu erkennen.
 
 \subsection{TrivialSerializable}
+Der Begriff des \textit{TrivialSerializable} beschreibt einen Typen, dessen gesamte Größe zur Compile-Zeit bekannt ist und für den nur ein einzelnes Segment gebraucht wird.
+Sämtliche Typen mit einem \textit{MultiField} sind folglich bereits ausgeschlossen.
+Zur Überprüfung liegt ein Konzept vor.
+Es wurden Operationen zur einfachen Serialisierung und Deserialisierung solcher Typen hinzugefügt (bei zusammengesetzten Typen reduziert sich hier der Aufwand) und der Berechnung von Feldgrößen bzw. Feldoffsets.
+
+Solche Typen sind besonders einfach im Shared-Memory zu behandeln, da nur ein Segment mit fester Größe allokiert werden muss.
+Sie werden ebenfalls intern in den Shared-Memory Klassen genutzt, da im Shared-Memory neben den Nutzdaten auch Metainformationen über Position von Segmenten etc. benötigt werden.
+In den entsprechenden Kapiteln zu diesen Klassen wird darauf genauer eingegangen.
 
 \subsection{Layout}
+Handelt es sich bei einem Typen nicht um ein \textit{TrivialSerializable}, werden mehr Informationen benötigt.
+Besonders bei variabler Größer, muss zum Anlegen der Segmente für eine Instanz zur Laufzeit die benötigte Größe berechnet werden.
+Diesen Zweck erfüllt die \textit{Layout} Klasse.
+Da es bei dieser Klasse im Gegensatz zu \textit{SerializeInformation} nicht zu einer Spezialisierung durch den Endnutzer kommt, wird hier die Implementierung nur oberflächlich beschrieben.
+Bei \textit{Layout} handelt es sich um eine Templateklasse, welche ein \textit{Serializable} als Template-Parameter erhält.
+Ausgehend von der Spezifikation in \textit{SerializeInformation} wird für den Typ jedes Feldes, dessen Größe nicht zur Compile-Zeit bekannt ist, ein weiteres Layout berechnet.
+Es wird dabei zunächst Top-Down der Baum aufgebaut, und sobald alle Größen bekannt sind Bottom-Up die Größen aufsummiert.
+Dabei werden die Inline-Größe des Layouts, also die Größe für das Hauptsegment des Typen, und die Gesamtgröße, welche zusätzlich die Gesamtgrößen aller zusätzlichen Segmente inkludiert, berechnet.
+Diese Berechnung wird im Konstruktor mit einem Laufzeitwert durchgeführt, kann allerdings auch über die öffentliche \textit{update} Methode für einen neuen Laufzeitwert aufgerufen werden.
+Dabei wird die externe Klasse \textit{LayoutValueRecursionContext}, welche das Konzept \textit{LayoutUpdateContext} erfüllt, genutzt, damit beim benötigten rekursiven Aufruf von \textit{update} in seiner Implementierung u.a. der Wert des Feldes übergeben werden kann.
 
 \subsection{SharedMemoryPosix}
 SegmentTable und so
