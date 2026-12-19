@@ -54,9 +54,9 @@ Der Befehl mit dem das Image erstellt werden kann ist unten in der README in \ci
 Im Trainingsprozess erwartet im Root Verzeichnis des eigenen Benutzers einen Ordner mit dem Namen \enquote{bar-data}. Dieser Ordner sollte den gesamten Lua Code des Spiels \ac{BAR} und die Map auf der das Spiel stattfindet beinhalten. Zu dem bestehenden \ac{BAR} Code \cite{barrepo}, muss noch ein Gadget hinzugefügt werden. Der Code des Gadget und wie es in den \ac{BAR} Code eingebunden wird, ist hier zu finden \cite{bar_data_gadgets_widgets}. Außerdem werden die Engine Logs, die von der Engine ausgegeben werden, in dem \enquote{bar-data} Ordner gespeichert.
 
 \subsection{Start der Engine}
-Der Benutzer startet ein Training, indem er den Python Trainingsprozess startet. Der Trainingsprozess muss dann den Engine-Prozess starten. Dies erfolgt über die Klasse EngineSession (vgl. \texttt{engine_session.py} aus \cite{environment_code}), in der zuerst ein Startscript basierend auf der angegebenen Trainingskonfiguration erstellt wird. 
+Der Benutzer startet ein Training, indem er den Python Trainingsprozess startet. Der Trainingsprozess muss dann den Engine-Prozess starten. Dies erfolgt über die Klasse EngineSession (vgl. \texttt{engine\_session.py} aus \cite{environment_code}), in der zuerst ein Startscript basierend auf der angegebenen Trainingskonfiguration erstellt wird. 
 
-Das Startscript wird in der Klasse StartScriptBuilder (vgl. \texttt{startscript_builder.py} aus \cite{environment_code}) und definiert:
+Das Startscript wird in der Klasse StartScriptBuilder (vgl. \texttt{startscript\_builder.py} aus \cite{environment_code}) und definiert:
 \begin{itemize}
 \item welche Spieler oder AI an dem Spiel teilnehmen und zu welchem Team sie zugeordnet sind
 \item auf welcher Karte das Spiel stattfindet
