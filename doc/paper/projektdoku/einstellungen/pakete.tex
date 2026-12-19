@@ -82,6 +82,18 @@
 % ---------------- JSON ------------------------------
 \usepackage{minted}
 
+\setminted[cpp]{
+    fontsize=\footnotesize,   % Bei sehr breiten Templates ggf. \scriptsize
+    linenos=true,             % Zeilennummern für Verweise im Fließtext
+    numbersep=6pt,
+    breaklines=true,          % Automatischer Zeilenumbruch
+    breakautoindent=true,     % Einrückung nach Umbruch beibehalten
+    tabsize=2,
+    frame=lines,              % Dezente Linien oben/unten
+    framesep=2mm,
+    autogobble=true           % Entfernt gemeinsame führende Einrückung
+}
+
 % ---------------- Links (möglichst zuletzt laden) --------------------
 \usepackage[hidelinks]{hyperref}
 \AtBeginDocument{\hypersetup{

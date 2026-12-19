@@ -194,3 +194,142 @@ Ein \textit{Field} kann dabei entweder ein \textit{SingleField} sein, also einen
 Für ein solches \textit{MultiField} muss ein \textit{LengthField} angegeben werden, wobei es sich um ein \textit{SingleField} mit dem Typen \textit{std::size\_t} handeln muss.
 
 Zur Laufzeit kann auf Basis der Serialisierungs-Definition eine Instanz der Klasse \textit{Layout} erzeugt werden, welche Informationen zu Feldgrößen, Segmenten etc. trägt.
+
+\subsection{SerializeInformation}
+Die Funktionen bzw. Informationen zur Serialisierung bzw. Deserialisierung eines Typen werden mithilfe des Klassentemplates \textit{SerializeInformation} angegeben.
+In Listing \ref{lst:serialize-information-primary} ist das Primäre Klassentemplate dafür angegeben.
+\begin{listing}[H]
+\begin{minted}{cpp}
+template <typename T>
+struct SerializeInformation {
+    inline static constexpr bool c_serializable = false;
+};
+\end{minted}
+\caption{Primäres \textit{SerializeInformation} Klassentemplate}
+\label{lst:serialize-information-primary}
+\end{listing}
+Dieses definiert (zur Compile-Zeit) für jeden Typen \textbf{T} grundsätzlich lediglich die statische Membervariable \textit{c\_serializable} mit dem Wert \textbf{false}.
+In C++20 kann damit ein Konzept definiert werden, welches einen Typen \textbf{T} daraufhin überprüft, dass dieser Wert wahr ist:
+\begin{minted}{cpp}
+template <typename T>
+concept Serializable = SerializeInformation<T>::c_serializable;
+\end{minted}
+Soll nun eine Definition für die Serialisierung gegeben werden, kann eine Partielle bzw. Vollständige Templatespezialisierung genutzt werden.
+Für integrale Typen \cite{cppreference_integral} würde diese Spezialisierung also folgende beginnen:
+\begin{listing}[H]
+\begin{minted}{cpp}
+template <std::integral T>
+struct SerializeInformation {
+    inline static constexpr bool c_serializable = true;
+};
+\end{minted}
+\caption{Beginn der Spezialisierung von \textit{SerializeInformation} für \textit{std::integral} \cite{cppreference_integral}}
+\label{lst:serialize-information-integral-base}
+\end{listing}
+Wie Eingangs beschrieben besteht die Möglichkeit, Methoden zur Serialisierung bzw. Deserialisierung zu implementieren oder \textit{Fields} anzugeben und eine Implementierung zum Zugriff auf die Felder sowie zur Instanziierung des Typen aus den einzelnen Feldern zu definieren.
+Die beiden Möglichkeiten werden anhand integraler Typen bzw. des \textit{std::vector} \cite{cppreference_vector} erklärt.
+In Listing \ref{lst:serialize-information-integral-full} ist die vollständige Spezialisierung für integral Typen angegeben.
+\begin{listing}[h]
+\begin{minted}{cpp}
+template <std::integral T>
+struct SerializeInformation<T> {
+    using Type = T;
+    using Fields = detail::Fields<>;
+
+    inline static constexpr bool c_serializable = true;
+    inline static constexpr size_t c_serialized_size = sizeof(Type);
+
+    inline static constexpr std::array<std::byte, sizeof(Type)> serialize(const Type value) {
+        std::array<std::byte, sizeof(Type)> result{};
+        for (size_t i = 0; i < sizeof(Type); i++) {
+            result[i] = std::byte((value >> ((sizeof(Type) - 1 - i) * 8)) & 0xFF);
+        }
+        return result;
+    };
+
+    inline static constexpr Type deserialize(
+        const std::span<const std::byte, sizeof(T)> serialized) {
+        Type result{};
+        for (std::size_t i = 0; i < sizeof(Type); i++) {
+            result |= static_cast<Type>(serialized[i]) << ((sizeof(Type) - 1 - i) * 8);
+        }
+        return result;
+    }
+};
+\end{minted}
+\caption{Spezialisierung von \textit{SerializeInformation} für \textit{std::integral} \cite{cppreference_integral}}
+\label{lst:serialize-information-integral-full}
+\end{listing}
+Zunächst wird der Typ \textbf{T} explizit nochmal als Alias \textit{Type} zur Verfügung gestellt.
+Dies wird für alle Spezialisierungen gemacht, sodass ein einheitlicher Weg besteht, auf den Typen zurückzugreifen.
+Die Typliste (siehe z.B. \cite{vandevoorde2017templates} für eine genauere Erklärung) der \textit{Fields} ist hier leer, da \textit{serialize} und \textit{deserialize} manuell implementiert werden.
+Neben dem genannten \textit{c\_serializable} wird zusätzlich die Membervariable \textit{c\_serialized\_size} angegeben, da die Größe eines integralen Typs zur Laufzeit konstant ist.
+Es folgen die (Big-Endian) Implementierungen von \textit{serialize} und \textit{deserialize}.
+
+In Listing \ref{lst:serialize-information-vector} befindet sich die Spezialisierung für \textit{std::vector}.
+\begin{listing}[H]
+\begin{minted}{cpp}
+template <typename T, typename Alloc>
+struct SerializeInformation<std::vector<T, Alloc>> {
+    using Type = std::vector<T, Alloc>;
+    inline static constexpr bool c_serializable = SerializeInformation<T>::c_serializable;
+    inline static constexpr bool c_inline = false;
+    struct F_Length : public detail::Field_t { using Type = size_t; };
+    struct F_Element : public detail::Field_t { using Type = T; };
+    struct F_Elements : public detail::MultiField_t {
+        using Field = F_Element;
+        using SizeField = F_Length;
+        inline static constexpr bool c_inline = true;
+    };
+    using Fields = detail::Fields<F_Length, F_Elements>;
+    inline static constexpr size_t get(std::type_identity<F_Length>,
+                                       const Type& v) noexcept {
+        return v.size();
+    }
+    inline static constexpr const T& get(std::type_identity<F_Elements>, 
+                                         const Type& v, const size_t index) noexcept {
+        return v.at(index);
+    }
+    inline static constexpr size_t getSize(std::type_identity<F_Elements>, 
+                                           const Type& v) noexcept {
+        return v.size();
+    }
+    inline static Type constructFromFields(std::size_t length, const std::vector<T>& elements) {
+        assert(length == elements.size());
+        return elements;
+    }
+};
+\end{minted}
+\caption{Spezialisierung von \textit{SerializeInformation} für \textit{std::vector} \cite{cppreference_vector}}
+\label{lst:serialize-information-vector}
+\end{listing}
+Erneut wird der Typ angegeben.
+Ob die Serialisierung des Typen unterstützt wird, hängt davon ab, ob \textbf{T} serialisiert werden kann.
+Neu ist hier, dass explizit angegeben wird, dass der Typ nicht \textit{inline} sein soll.
+Das bedeutet, dass jeder \textit{std::vector} sein eigenes Segment erhalten soll, sofern er als \textit{Field} in einem anderen Typen genutzt wird.
+Im Anschluss folgen \textit{Fields}. 
+Diese erben von Tag-Klassen, welche kennzeichnen, ob es sich um ein \textit{SingleField} oder \textit{MultiField} handelt.
+Dabei wird lediglich der Typ des \textit{Field} angegeben.
+Bei einem \textit{MultiField} ist zusätzlich ein Längenfeld anzugeben.
+Dies ist darin begründet, dass so anhand des Längenfeldes das Ende valider Daten berechnet werden kann, obwohl z.B. mehr Speicher reserviert wurde.
+Für das \textit{MultiField} der Elemente des \textit{std::vector} ist darüber hinaus spezifiziert, dass es \textit{inline} ist.
+Diese ist ein anderes \textit{inline} als das auf Typ-Ebene.
+Hier bedeutet das \textit{inline} auf Feld-Ebene, dass das Feld als Teil des übergeordneten Typen serialisiert wird, während das \textit{inline} auf Typ-Ebene umgekehrt definiert, ob der Typ, wenn er \textit{Field} eines anderen Typen ist, als Teil dessen serialisiert werden soll oder ein eigenes Segment erhält.
+Es folgen Methoden zum Zugriff auf die \textit{Fields} ausgehend von einer Instanz des \textit{std::vector} zur Laufzeit sowie zur Konstruktion aus Werten für die \textit{Fields}.
+
+Mithilfe dieser beiden Mechanismen können Serialisierungs-Informationen für sämtliche Typen zur implementiert werden.
+Dabei ist zur Compile-Zeit bekannt, ob ein Typ unterstützt wird und ob dieser z.B. eine konstante Größe hat oder nicht.
+Diese Eigenschaft wird u.a. im nächsten Kapitel genutzt, um trivial zu serialisierende Typen zu erkennen.
+
+\subsection{TrivialSerializable}
+
+\subsection{Layout}
+
+\subsection{SharedMemoryPosix}
+SegmentTable und so
+
+\subsection{SharedMemory}
+Serializables, LayoutUpdateContext und so
+
+\subsection{BarSharedMemory}
+Abstraktion mit optionals und pybind
