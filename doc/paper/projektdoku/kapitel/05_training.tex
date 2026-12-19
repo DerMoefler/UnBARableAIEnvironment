@@ -74,4 +74,23 @@ Der Curriculum Zustand wird gespeichert, sodass das Netz hier ebenfalls weitertr
 
 \section{Self Play}
 \label{sec:selfPlay}
-Dorian
+
+\section{Self Play}
+\label{sec:selfPlay}
+Bei den bisher beschriebenen Szenarien tritt die KI gegen die in \ac{BAR} mitgelieferte SimpleAI an. Dieser Ansatz hat zwei Nachteile. Zum einen kann die KI höchstens so gut werden, wie es nötig ist, um diesen festen Gegner zu schlagen. Zum anderen lernt sie dabei Strategien, die gezielt Schwächen der SimpleAI ausnutzen, aber gegen andere Gegner nicht unbedingt funktionieren.
+
+Beim Self Play tritt die KI stattdessen gegen sich selbst an. Wird die KI besser, wird dadurch auch ihr Gegner besser, sodass die Schwierigkeit mit dem Training mitwächst. Bereits TD-Gammon hat auf diese Weise durch Spiele gegen sich selbst das Spiel Backgammon auf einem Niveau nahe den besten menschlichen Spielern gelernt \cite{tesauro1995tdgammon}. Auch AlphaGo Zero wurde ausschließlich durch Self Play trainiert, ohne menschliche Partien als Trainingsdaten \cite{silver2017masteringgo}. Im \ac{RTS}-Bereich wurde Self Play unter anderem für AlphaStar in StarCraft II \cite{alphastarPaper} eingesetzt.
+
+\subsection{Umsetzung}
+Für das Self Play wird in der Konfiguration die Option \texttt{self\_play} aktiviert. Der StartScriptBuilder trägt dann für das gegnerische Team statt der SimpleAI eine zweite Instanz der UnBARableAI in das Startscript ein (vgl. \texttt{startscript\_builder.py} aus \cite{environment_code}). Beide Teams werden somit vom Trainingsprozess gesteuert. Die Synchronisation der beiden Teams wurde bereits in \cref{sec:synchronisation} beschrieben.
+
+Beide Teams verwenden dieselbe Policy. Damit die Policy beide Seiten spielen kann, besitzt jedes Team einen eigenen Observation-Adapter, der die Observation aus Sicht des jeweiligen Teams aufbereitet. Eigene und gegnerische Einheiten werden also jeweils relativ zum aktuell handelnden Team eingeordnet. Die Anzahl der Plätze für eigene und gegnerische Einheiten wird dabei nach dem größeren der beiden Teams bemessen, damit die Eingabegröße des Netzes für beide Teams gleich ist (vgl. \texttt{training.py} aus \cite{training_code}).
+
+Auch der Reward wird für jedes Team getrennt berechnet. Jedes Team besitzt einen eigenen Reward Calculator, für den das jeweils andere Team der Gegner ist. Schaden am Gegner wirkt sich daher für das eine Team positiv und für das andere negativ aus. Gleiches gilt für den Ausgang des Spiels, da das Gadget jedem Team das Ergebnis aus seiner eigenen Sicht mitteilt.
+
+Für jedes Team wird pro Episode ein eigener Rollout-Buffer angelegt, sodass sich die Daten der beiden Teams bei der Berechnung von Returns und Advantages mittels \ac{GAE} nicht vermischen. Nach Abschluss einer Episode werden beide Buffer gesammelt und gemeinsam für das nächste \ac{PPO}-Update der Policy verwendet. Pro gespielter Episode stehen damit doppelt so viele Trainingsdaten zur Verfügung wie beim Training gegen die SimpleAI. Da beide Seiten dieselbe Policy nutzen, lernt die KI zudem beide Startpositionen auf der Karte zu spielen.
+
+\subsection{Einschränkungen}
+In der umgesetzten Form spielt die Policy stets gegen ihren aktuellen Stand. Es werden keine früheren Versionen der Policy als Gegner gespeichert. Dadurch kann es passieren, dass die KI zwischen Strategien hin und her wechselt, die sich gegenseitig schlagen, und bereits gelernte Strategien wieder vergisst. Bei AlphaStar wurde diesem Problem mit einer Liga aus vielen Agenten begegnet, in der auch gegen frühere Versionen und speziell trainierte Gegner gespielt wird \cite{alphastarPaper}. Eine solche Erweiterung wäre auch für dieses Projekt denkbar, übersteigt aber den zeitlichen Rahmen.
+
+Außerdem lässt sich der Fortschritt beim Self Play nicht direkt an der Siegesrate ablesen, da beide Seiten dieselbe Policy nutzen und die Siegesrate daher um etwa 50\,\% liegen sollte. Um die Leistung zu bewerten, muss die per Self Play trainierte KI deshalb zusätzlich gegen einen festen Gegner wie die SimpleAI getestet werden.
