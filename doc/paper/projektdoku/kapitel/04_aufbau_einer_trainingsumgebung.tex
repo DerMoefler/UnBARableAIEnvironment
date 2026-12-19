@@ -44,7 +44,7 @@ Die Schleife des Environments ist in \cref{fig:envloop} abgebildet. Jede Environ
 Die Trainingsumgebung und der Engine-Prozess, der das Spiel simuliert, müssen aufeinander abgestimmt werden. Eine Möglichkeit ist es den Engine Prozess weiterlaufen zu lassen während die Trainingsumgebung eine Action auswählt. Dies hat jedoch den Nachteil, dass die Observation, auf welcher basierend die Aktion ausgewählt wurde und die Observation, zu der die Aktion im Spiel getätigt wird, nicht übereinstimmen. Zum Beispiel kann sich ein Gegner aus dem Sichtradius bewegen, während die Trainingsumgebung noch eine Aktion auswählt. Eine attack Aktion die diesen Gegner angreifen sollte hätte somit keine Wirkung mehr. Aus diesem Grund wurde entschieden den Trainingsprozess und Engine-Prozess synchron laufen zu lassen. Dadurch wartet der Engine-Prozess bis der Trainingsprozess sich entschieden hat welche Aktion er tätigt. Wie diese Synchronisation funktioniert wird im Folgenden beschrieben.
 
 \subsection{Start der Engine}
-Der Benutzer startet ein Training, indem er den Python Trainingsprozess startet. Der Trainingsprozess muss dann den Engine-Prozess starten. Dies erfolgt über die Klasse EngineSession (vgl. \texttt{engine_session.py} aus \cite{environment_code}), in der zuerst ein Startscript basierend auf der angegebenen Trainingskonfiguration erstellt wird
+Der Benutzer startet ein Training, indem er den Python Trainingsprozess startet. Der Trainingsprozess muss dann den Engine-Prozess starten. Dies erfolgt über die Klasse EngineSession (vgl. \texttt{engine\_session.py} aus \cite{environment_code}), in der zuerst ein Startscript basierend auf der angegebenen Trainingskonfiguration erstellt wird
 
 
 
