@@ -1,7 +1,7 @@
 \chapter{Aufbau einer Trainingsumgebung}\label{chap:aufbau-einer-trainingsumgebung}
 In diesem Kapitel wird der Aufbau einer Trainingsumgebung für \acl{BAR} betrachtet.
 Dabei wird in Kapitel \ref{sec:architektur} zunächst die grundlegende Architektur vorgestellt.
-Anschließend werden in den Kapiteln \ref{sec:environment}, \ref{sec:synchronisation} und \ref{sec:shared-memory} die einzelnen Komponenten vorgestellt.
+Anschließend werden in den darauf folgenden Kapiteln die einzelnen Komponenten bzw. Schnittstellen vorgestellt.
 Der Begriff der Trainingsumgebung bezieht sich in diesem Kontext auf sämtliche benötigte Komponenten wie z.B. der Schnittstelle zur Engine, dem Training selbst, etc.
 Das in Kapitel \ref{sec:environment} vorgestellte Environment bezieht sich hingegen explizit auf die in Kapitel \ref{sec:reinforcement-learning} genannte \ac{RL}-Umgebung.
 \section{Architektur}\label{sec:architektur}
@@ -10,10 +10,30 @@ Die einzelnen Komponenten können Abbildung \ref{fig:komponentendiagramm} entnom
 \begin{figure}[H]
   \centering
   \includegraphics[width=1\textwidth]{komponentendiagramm.png}
-  \caption[Komponentendiagramm]{Ausführliche Bildunterschrift.}
+  \caption[Komponentendiagramm]{Komponentendiagramm der gesamten Trainingsumgebung}
   \label{fig:komponentendiagramm}
 \end{figure}
-Das Environment und Training werden in den Kapiteln \ref{sec:environment} respektive \ref{chap:training} ausführlich erklärt.
+
+Prinzipiell existieren vier Komponenten, wobei es sich bei der \textit{Engine}, wie im Kapitel \ref{sec:beyond-all-reason} zu \ac{BAR} benannt, um die Recoil Engine handelt.
+Diese wird im Prinzip als gegeben angenommen und nur minimal modifiziert.
+Die Recoil Engine ist dabei in C++ geschrieben.
+Die Komponente \textit{UnBARableAI} wird in die Engine eingebunden und ebenfalls in C++ geschrieben.
+Eine genauere Erklärung hierzu bietet Kapitel \ref{sec:skirmish-ai}, allerdings sei an dieser Stelle gesagt, dass eine von der Recoil Engine zur Verfügung gestellte Schnittstelle benutzt wird, um die UnBARableAI einzubinden.
+Sie wird als Teil der Recoil Engine kompiliert und läuft innerhalb des Engine-Prozesses.
+Die beiden genannten Komponenten bilden also einen einzigen Prozess ab.
+
+Die Komponenten \textit{Environment} und \textit{Training} bilden einen zweiten, eigenständigen Prozess und werden in den Kapiteln \ref{sec:environment} respektive \ref{chap:training} ausführlich erklärt.
+Diese werden in Python geschrieben, da hier die \ac{ML}-Bibliothek \textit{Pytorch} \cite{pytorch_website} genutzt werden kann. 
+Quelle \cite{secondtalent2026pytorch} bietet aktuelle Kennzahlen, aus welchen sich ablesen lässt, dass Pytorch aktuell die verbreitetste \ac{ML}-Bibliothek ist, weshalb sich für diese entschieden wurde.
+Das Training der \ac{KI} findet in diesem übergeordneten Python-Prozess mit den Komponenten Environment und Training statt.
+Die explizit als UnBARableAI benannte Komponente ist dabei, wie im Komponentendiagramm (Abbildung \ref{fig:komponentendiagramm}) dargestellt, für die Kommunikation des Spielzustandes an den Trainings-Prozess verantwortlich sowie die Ausführung der im Trainings-Prozess berechneten Aktionen.
+Das Training bzw. auch die spätere Inferenz des neuronalen Netzes finden daher nicht in der UnBARableAI Komponente statt.
+Diese dient lediglich als Schnittstelle.
+Die \ac{IPC} Mechanismen der Synchronisation beider Prozesse und des Datenaustauschs über Shared-Memory werden in den Kapiteln \ref{sec:synchronisation} bzw. \ref{sec:shared-memory} genauer erklärt.
+Damit diese Mechanismen möglichst wiederverwendbar auf beiden Seiten sind, werden entsprechende Komponenten in C++ geschrieben und mithilfe von \textit{pybind} \cite{jakob2017pybind11} in einem Python-Package zur Verfügung gestellt.
+
+Der Trainings-Prozess ist dabei der übergeordnete Prozess, welcher die Engine mit der UnBARableAI benutzt.
+Dabei könnte ein Trainings-Prozess mehrere Engine-Prozesse nutzen (siehe Kapitel \ref{sec:parallelisierung}).
 
 \section{Environment}\label{sec:environment}
 In diesem Kapitel wird das Environment vorgestellt, welches die Schnittstelle zwischen der Engine und dem Training darstellt. Bei dem Environment wird sich an das Konzept des Gymnasiums gehalten, um eine standardisierte Lernumgebung zu schaffen \cite{towers2024gymnasium}. 
@@ -73,11 +93,11 @@ Das Lua Gadget, welches zu dem \ac{BAR} Code hinzugefügt wurde (vgl. \cref{sec:
 \item \texttt{unbarable\_max\_steps}: die maximale Anzahl an Schritten einer Episode, nach der das Gadget die Episode als truncated beendet
 \end{itemize}
 
-Neben dem Gadget erhält auch die eigene Skirmish-AI (siehe \cref{sec:skirmish-ai}) Optionen aus dem Startscript. Dazu gehören das Intervall in Frames, in dem die AI eine neue Observation schreibt (\texttt{unbarable\_update\_interval\_frames}), der Frame des ersten Updates (\texttt{unbarable\_first\_update\_frame}), die Schrittweite einer Bewegungsaktion (\texttt{unbarable\_move\_step\_size}) sowie die Namen der verwendeten Einheitentypen.
+Neben dem Gadget erhält auch die eigene Skirmish-AI (siehe \cref{sec:skirmish-ai}) Optionen aus dem Startscript. Dazu gehören das Intervall in Frames, in dem die AI eine neue Observation schreibt (\texttt{unbarable\_update\_interval\_frames}), der Frame des ersten Updates (\texttt{unbarable\_first\_update\_frame}), die Schrittweite einer Bewegungsaktion (\texttt{unbarable\_\-move\_\-step\_\-size}) sowie die Namen der verwendeten Einheitentypen.
 
 Im Trainingsmodus wird die Spielgeschwindigkeit über die Modoptions \texttt{minSpeed}, \texttt{maxSpeed} und \texttt{startSpeed} stark erhöht. Da die Engine ohnehin auf den Trainingsprozess wartet (siehe \cref{sec:synchronisation}), läuft das Spiel dadurch so schnell, wie der Trainingsprozess Aktionen berechnen kann. Zusätzlich wird im Trainingsmodus die Engine-Variante \texttt{spring-headless} ohne grafische Ausgabe gestartet, während für ein Spiel gegen einen Menschen die Variante \texttt{spring} mit \ac{GUI} und normaler Spielgeschwindigkeit verwendet wird.
 
-Ist das Startscript erstellt, legt die EngineSession pro von der KI gesteuertem Team einen \ac{gRPC}-Server und ein Shared-Memory an. Der Name des Shared-Memory wird dem Engine-Prozess über die Umgebungsvariable \texttt{UNBARABLEAI\_SHM\_NAME\_<TeamID>} übergeben. Anschließend wird die Engine mit dem Startscript, dem \enquote{bar-data} Ordner als Isolation-Verzeichnis und einem eigenen Schreibverzeichnis pro Engine-Instanz als Unterprozess gestartet.
+Ist das Startscript erstellt, legt die EngineSession pro von der KI gesteuertem Team einen \ac{gRPC}-Server und ein Shared-Memory an. Der Name des Shared-Memory wird dem Engine-Prozess über die Umgebungsvariable \texttt{UNBARABLEAI\_\-SHM\_\-NAME\_\-<TeamID>} übergeben. Anschließend wird die Engine mit dem Startscript, dem \enquote{bar-data} Ordner als Isolation-Verzeichnis und einem eigenen Schreibverzeichnis pro Engine-Instanz als Unterprozess gestartet.
 
 \subsection{UnBARableAI Skirmish-AI}\label{sec:skirmish-ai}
 Die Recoil Engine bietet eine Schnittstelle für sogenannte Skirmish-AIs. Das sind Programme, die als Bibliothek von der Engine geladen werden und ein Team im Spiel steuern. Die mitgelieferten Gegner wie die SimpleAI sind ebenfalls über diese Schnittstelle angebunden. Für dieses Projekt wurde in der Recoil Engine eine eigene Skirmish-AI mit dem Namen \enquote{UnBARableAI} implementiert \cite{recoil_engine_code}. Diese trifft selbst keine Entscheidungen, sondern dient nur als Bindeglied zwischen dem Spiel und dem Trainingsprozess.
@@ -156,3 +176,212 @@ Unter der Annahme, eine eigene Implementierung auf Basis des \ac{POSIX} Shared-M
 Diese Entscheidung wird im Kapitel \ref{sec:reflexion} genauer betrachtet und reflektiert.
 Die folgenden Unterkapitel legen dar, wie die eigene Implementierung des Shared-Memory ausfällt.
 
+\subsection{Grundlagen der eigenen Implementierung}
+Zu Beginn der Erklärung zum eigenen Shared-Memory erfolgt in diesem Kapitel ein kurzer Überblick, welcher in den folgenden Unterkapiteln ausgeführt wird.
+
+Prinzipiell sind bei der Implementierung zwei übergeordnete Module entstanden: die Abstraktion des Shared-Memory, welche es erlaubt Instanzen unterstützter Klassen zu schreiben und zu lesen, sowie ein Serialisierungs-Mechanismus, welcher zur Compile-Zeit die Definition zur Serialisierung bzw. Deserialisierung solcher Klassen zur Verfügung stellt.
+
+Wie bereits in vorigen Kapitel beschrieben, nutzt das Shared-Memory im Kern die \ac{POSIX} Implementierung. 
+Dies wird durch die Klasse \textit{SharedMemoryPosix} abstrahiert, welche es erlaubt, Segmente einer bestimmten Größe anzulegen, zu beschreiben (solange ausreichend Platz verfügbar ist) und zu löschen.
+Die Klasse \textit{SharedMemory} verwendet das auf Byte-Ebene operierende \textit{SharedMemoryPosix}, um anstelle roher Bytes nun Instanzen von unterstützten Typen zu schreiben, lesen und löschen.
+Die letzte Abstraktionsebene wird von der Klasse \textit{BarSharedMemory} implementiert, welche anstelle generischer Typen das \textit{SharedMemory} mit den benötigten Typen verwendet, und explizite Funktionen z.B. für das Setzen des \textit{EngineStatus} zur Verfügung stellt.
+
+Die Serialisierung bietet eine Bibliothek, mit der zur Compile-Zeit die Serialisierung bzw. Deserialisierung definiert werden kann.
+Dabei können entweder wie z.B. für fundamentale Typen eigenen Funktionen geschrieben werden, oder \textit{Fields} definiert werden und, sofern die Typen jedes \textit{Fields} die Serialisierung unterstützten, lediglich eine Funktion zur Konstruktion des Typen aus den \textit{Fields} angegeben werden.
+Bei solchen Typen ist es darüber hinaus möglich anzugeben, ob sie als Teil des Hauptsegments serialisiert werden sollen, oder ob sie ein eigenes Segment erhalten sollen.
+Die Typen der \textit{Fields} können dabei selbst solche zusammengesetzten Typen sein.
+Ein \textit{Field} kann dabei entweder ein \textit{SingleField} sein, also einen einzelnen Wert haben, oder, wie z.B bei einer Liste, ein \textit{MultiField} sein, welches eine unbestimmte Anzahl an Instanzen des dem \textit{MultiField} zugrundeliegenden Typen beinhaltet.
+Für ein solches \textit{MultiField} muss ein \textit{LengthField} angegeben werden, wobei es sich um ein \textit{SingleField} mit dem Typen \textit{std::size\_t} handeln muss.
+
+Zur Laufzeit kann auf Basis der Serialisierungs-Definition eine Instanz der Klasse \textit{Layout} erzeugt werden, welche Informationen zu Feldgrößen, Segmenten etc. trägt.
+
+\subsection{SerializeInformation}
+Die Funktionen bzw. Informationen zur Serialisierung bzw. Deserialisierung eines Typen werden mithilfe des Klassentemplates \textit{SerializeInformation} angegeben.
+In Listing \ref{lst:serialize-information-primary} ist das Primäre Klassentemplate dafür angegeben.
+\begin{listing}[H]
+\begin{minted}{cpp}
+template <typename T>
+struct SerializeInformation {
+    inline static constexpr bool c_serializable = false;
+};
+\end{minted}
+\caption{Primäres \textit{SerializeInformation} Klassentemplate}
+\label{lst:serialize-information-primary}
+\end{listing}
+Dieses definiert (zur Compile-Zeit) für jeden Typen \textbf{T} grundsätzlich lediglich die statische Membervariable \textit{c\_serializable} mit dem Wert \textbf{false}.
+In C++20 kann damit ein Konzept definiert werden, welches einen Typen \textbf{T} daraufhin überprüft, dass dieser Wert wahr ist:
+\begin{minted}{cpp}
+template <typename T>
+concept Serializable = SerializeInformation<T>::c_serializable;
+\end{minted}
+Soll nun eine Definition für die Serialisierung gegeben werden, kann eine Partielle bzw. Vollständige Templatespezialisierung genutzt werden.
+Für integrale Typen \cite{cppreference_integral} würde diese Spezialisierung also folgende beginnen:
+\begin{listing}[H]
+\begin{minted}{cpp}
+template <std::integral T>
+struct SerializeInformation {
+    inline static constexpr bool c_serializable = true;
+};
+\end{minted}
+\caption{Beginn der Spezialisierung von \textit{SerializeInformation} für \textit{std::integral} \cite{cppreference_integral}}
+\label{lst:serialize-information-integral-base}
+\end{listing}
+Wie Eingangs beschrieben besteht die Möglichkeit, Methoden zur Serialisierung bzw. Deserialisierung zu implementieren oder \textit{Fields} anzugeben und eine Implementierung zum Zugriff auf die Felder sowie zur Instanziierung des Typen aus den einzelnen Feldern zu definieren.
+Die beiden Möglichkeiten werden anhand integraler Typen bzw. des \textit{std::vector} \cite{cppreference_vector} erklärt.
+In Listing \ref{lst:serialize-information-integral-full} ist die vollständige Spezialisierung für integral Typen angegeben.
+\begin{listing}[h]
+\begin{minted}{cpp}
+template <std::integral T>
+struct SerializeInformation<T> {
+    using Type = T;
+    using Fields = detail::Fields<>;
+
+    inline static constexpr bool c_serializable = true;
+    inline static constexpr size_t c_serialized_size = sizeof(Type);
+
+    inline static constexpr std::array<std::byte, sizeof(Type)> serialize(const Type value) {
+        std::array<std::byte, sizeof(Type)> result{};
+        for (size_t i = 0; i < sizeof(Type); i++) {
+            result[i] = std::byte((value >> ((sizeof(Type) - 1 - i) * 8)) & 0xFF);
+        }
+        return result;
+    };
+
+    inline static constexpr Type deserialize(
+        const std::span<const std::byte, sizeof(T)> serialized) {
+        Type result{};
+        for (std::size_t i = 0; i < sizeof(Type); i++) {
+            result |= static_cast<Type>(serialized[i]) << ((sizeof(Type) - 1 - i) * 8);
+        }
+        return result;
+    }
+};
+\end{minted}
+\caption{Spezialisierung von \textit{SerializeInformation} für \textit{std::integral} \cite{cppreference_integral}}
+\label{lst:serialize-information-integral-full}
+\end{listing}
+Zunächst wird der Typ \textbf{T} explizit nochmal als Alias \textit{Type} zur Verfügung gestellt.
+Dies wird für alle Spezialisierungen gemacht, sodass ein einheitlicher Weg besteht, auf den Typen zurückzugreifen.
+Die Typliste (siehe z.B. \cite{vandevoorde2017templates} für eine genauere Erklärung) der \textit{Fields} ist hier leer, da \textit{serialize} und \textit{deserialize} manuell implementiert werden.
+Neben dem genannten \textit{c\_serializable} wird zusätzlich die Membervariable \textit{c\_serialized\_size} angegeben, da die Größe eines integralen Typs zur Laufzeit konstant ist.
+Es folgen die (Big-Endian) Implementierungen von \textit{serialize} und \textit{deserialize}.
+
+In Listing \ref{lst:serialize-information-vector} befindet sich die Spezialisierung für \textit{std::vector}.
+\begin{listing}[H]
+\begin{minted}{cpp}
+template <typename T, typename Alloc>
+struct SerializeInformation<std::vector<T, Alloc>> {
+    using Type = std::vector<T, Alloc>;
+    inline static constexpr bool c_serializable = SerializeInformation<T>::c_serializable;
+    inline static constexpr bool c_inline = false;
+    struct F_Length : public detail::Field_t { using Type = size_t; };
+    struct F_Element : public detail::Field_t { using Type = T; };
+    struct F_Elements : public detail::MultiField_t {
+        using Field = F_Element;
+        using SizeField = F_Length;
+        inline static constexpr bool c_inline = true;
+    };
+    using Fields = detail::Fields<F_Length, F_Elements>;
+    inline static constexpr size_t get(std::type_identity<F_Length>,
+                                       const Type& v) noexcept {
+        return v.size();
+    }
+    inline static constexpr const T& get(std::type_identity<F_Elements>, 
+                                         const Type& v, const size_t index) noexcept {
+        return v.at(index);
+    }
+    inline static constexpr size_t getSize(std::type_identity<F_Elements>, 
+                                           const Type& v) noexcept {
+        return v.size();
+    }
+    inline static Type constructFromFields(std::size_t length, const std::vector<T>& elements) {
+        assert(length == elements.size());
+        return elements;
+    }
+};
+\end{minted}
+\caption{Spezialisierung von \textit{SerializeInformation} für \textit{std::vector} \cite{cppreference_vector}}
+\label{lst:serialize-information-vector}
+\end{listing}
+Erneut wird der Typ angegeben.
+Ob die Serialisierung des Typen unterstützt wird, hängt davon ab, ob \textbf{T} serialisiert werden kann.
+Neu ist hier, dass explizit angegeben wird, dass der Typ nicht \textit{inline} sein soll.
+Das bedeutet, dass jeder \textit{std::vector} sein eigenes Segment erhalten soll, sofern er als \textit{Field} in einem anderen Typen genutzt wird.
+Im Anschluss folgen \textit{Fields}. 
+Diese erben von Tag-Klassen, welche kennzeichnen, ob es sich um ein \textit{SingleField} oder \textit{MultiField} handelt.
+Dabei wird lediglich der Typ des \textit{Field} angegeben.
+Bei einem \textit{MultiField} ist zusätzlich ein Längenfeld anzugeben.
+Dies ist darin begründet, dass so anhand des Längenfeldes das Ende valider Daten berechnet werden kann, obwohl z.B. mehr Speicher reserviert wurde.
+Für das \textit{MultiField} der Elemente des \textit{std::vector} ist darüber hinaus spezifiziert, dass es \textit{inline} ist.
+Diese ist ein anderes \textit{inline} als das auf Typ-Ebene.
+Hier bedeutet das \textit{inline} auf Feld-Ebene, dass das Feld als Teil des übergeordneten Typen serialisiert wird, während das \textit{inline} auf Typ-Ebene umgekehrt definiert, ob der Typ, wenn er \textit{Field} eines anderen Typen ist, als Teil dessen serialisiert werden soll oder ein eigenes Segment erhält.
+Es folgen Methoden zum Zugriff auf die \textit{Fields} ausgehend von einer Instanz des \textit{std::vector} zur Laufzeit sowie zur Konstruktion aus Werten für die \textit{Fields}.
+
+Mithilfe dieser beiden Mechanismen können Serialisierungs-Informationen für sämtliche Typen zur implementiert werden.
+Dabei ist zur Compile-Zeit bekannt, ob ein Typ unterstützt wird und ob dieser z.B. eine konstante Größe hat oder nicht.
+Diese Eigenschaft wird u.a. im nächsten Kapitel genutzt, um trivial zu serialisierende Typen zu erkennen.
+
+\subsection{TrivialSerializable}
+Der Begriff des \textit{TrivialSerializable} beschreibt einen Typen, dessen gesamte Größe zur Compile-Zeit bekannt ist und für den nur ein einzelnes Segment gebraucht wird.
+Sämtliche Typen mit einem \textit{MultiField} sind folglich bereits ausgeschlossen.
+Zur Überprüfung liegt ein Konzept vor.
+Es wurden Operationen zur einfachen Serialisierung und Deserialisierung solcher Typen hinzugefügt (bei zusammengesetzten Typen reduziert sich hier der Aufwand) und der Berechnung von Feldgrößen bzw. Feldoffsets.
+
+Solche Typen sind besonders einfach im Shared-Memory zu behandeln, da nur ein Segment mit fester Größe allokiert werden muss.
+Sie werden ebenfalls intern in den Shared-Memory Klassen genutzt, da im Shared-Memory neben den Nutzdaten auch Metainformationen über Position von Segmenten etc. benötigt werden.
+In den entsprechenden Kapiteln zu diesen Klassen wird darauf genauer eingegangen.
+
+\subsection{Layout}
+Handelt es sich bei einem Typen nicht um ein \textit{TrivialSerializable}, werden mehr Informationen benötigt.
+Besonders bei variabler Größer, muss zum Anlegen der Segmente für eine Instanz zur Laufzeit die benötigte Größe berechnet werden.
+Diesen Zweck erfüllt die \textit{Layout} Klasse.
+Da es bei dieser Klasse im Gegensatz zu \textit{SerializeInformation} nicht zu einer Spezialisierung durch den Endnutzer kommt, wird hier die Implementierung nur oberflächlich beschrieben.
+Bei \textit{Layout} handelt es sich um eine Templateklasse, welche ein \textit{Serializable} als Template-Parameter erhält.
+Ausgehend von der Spezifikation in \textit{SerializeInformation} wird für den Typ jedes Feldes, dessen Größe nicht zur Compile-Zeit bekannt ist, ein weiteres Layout berechnet.
+Es wird dabei zunächst Top-Down der Baum aufgebaut, und sobald alle Größen bekannt sind Bottom-Up die Größen aufsummiert.
+Dabei werden die Inline-Größe des Layouts, also die Größe für das Hauptsegment des Typen, und die Gesamtgröße, welche zusätzlich die Gesamtgrößen aller zusätzlichen Segmente inkludiert, berechnet.
+Diese Berechnung wird im Konstruktor mit einem Laufzeitwert durchgeführt, kann allerdings auch über die öffentliche \textit{update} Methode für einen neuen Laufzeitwert aufgerufen werden.
+Dabei wird die externe Klasse \textit{LayoutValueRecursionContext}, welche das Konzept \textit{LayoutUpdateContext} erfüllt, genutzt, damit beim benötigten rekursiven Aufruf von \textit{update} in seiner Implementierung u.a. der Wert des Feldes übergeben werden kann.
+
+\subsection{SharedMemoryPosix}
+Die Klasse \textit{SharedMemoryPosix} dient als Abstraktionsschicht über den Systemaufrufen für \ac{POSIX} Shared-Memory.
+Dabei handhabt die Klasse das erstellen, beschreiben und löschen von \textit{Segmenten}.
+Ein \textit{Segment} beschreibt dabei einen bestimmten Bereich im Shared-Memory, in den rohe Bytes geschrieben werden können.
+Unter anderem wird die Einhaltung von Feldgrenzen hierbei von der Klasse gehandhabt.
+Um die Position, die Länge sowie die aktuelle Anzahl an geschriebenen Bytes zu speichern, werden zwei Hilfsklassen genutzt.
+Die \textit{SegmentTable} beschreibt, an welcher Stelle im Speicher sich welches \textit{Segment} mit welcher \textbf{SegmentID} befindet.
+Diese kann dabei dynamisch wachsen, wobei auf die Implementierung dessen hier nicht weiter eingegangen wird.
+An der durch die \textit{SegmentTable} angegebenen Position befindet sich ein \textit{SegmentHeader}, eine zweite Klasse welche die Größe und Anzahl beschriebener Bytes speichert.
+Für diesen \textit{SegmentHeader} bzw. die einzelnen Bestandteile der \textit{SegmentTable} wird ebenfalls das vorgestellte Serialisierungs-Modul genutzt, da diese Informationen sich sowohl im Shared-Memory befinden müssen, als auch zur Laufzeit in beiden Prozessen verwendbar sein müssen.
+
+Grundsätzlich gilt bei Veränderungen des Shared-Memory, welche über die in Kapitel \ref{sec:synchronisation} vorgestellte Synchronisation mitgeteilt werden, dass die \textit{SegmentTable} mit den \textit{SegmentHeadern} etc. neu gelesen werden müssen.
+Dies geschieht mithilfe der Funktion \textit{update}.
+
+\subsection{SharedMemory}
+Die nächste Abstraktionsebene wird durch die Klasse \textit{SharedMemory} dargestellt.
+Hierbei handelt es sich um eine Template-Klasse, wobei sowohl die zugrundeliegende Implementierung ein Template-Parameter ist, als auch die unterstützten Typen als Template-Parameter-Pack angegeben werden.
+Die unterstützten Typen sind also bereits zur Compile-Zeit bekannt.
+Darüber hinaus ist es somit möglich, ebenfalls andere Implementierungen als das \textit{SharedMemoryPosix} zu nutzen, obwohl dies aktuell die einzig Verfügbare ist.
+
+Auf dieser Abstraktionsebene werden anstelle der Segmente mit rohen Bytes jetzt Typen betrachtet.
+Hier wird also explizit der vorgestellte Serialisierungs-Mechanismus benutzt, sodass alle nutzbaren Typen auch eine Implementierung voraussetzen.
+Das erste \textit{Segment} des \textit{SharedMemoryPosix} speicher dabei Informationen darüber, welche \textit{Serializables}, also serialisierte Objekte, es gibt, welche \textbf{SerializableID} sie haben, welche \textbf{SegmentID} das Hauptsegment dieses \textit{Serializables} im \textit{SharedMemoryPosix} hat und um welchen Typen es sich handelt.
+Dieses Segment wird als \textit{SerializablesTable} bezeichnet.
+
+Für Typen, welche \textit{TrivialSerializable} nicht erfüllen, fällt das Lesen und Schreiben hier deutlich komplexer aus.
+Unter anderem wird analog zu \textit{Layout} während den rekursiven Aufrufen eine externe Klasse benötigt, um notwendige Daten zwischen den Aufrufen zur Verfügung zu stellen.
+In diesem Fall wird die Klasse \textit{ShmReadContext} benötigt.
+Dabei sei an dieser Stelle gesagt, dass für das Projekt im Prinzip nur \textit{TrivialSerializables} relevant waren, sodass diese Funktionalität nicht vollständig getestet ist und keine abschließende Aussage zu seiner Funktionalität gemacht werden kann.
+
+Auch die \textit{SharedMemory} Klasse benötigt zwangsläufig eine \textit{update} Methode, welche in diesem Fall neben dem Aufruf des \textit{update} der verwendeten Implementierung ebenfalls die \textit{SerializablesTable} neu erstellen muss.
+Darüber hinaus wird für jedes \textit{Serializable} ein \textit{Layout} gespeichert, sodass eine Neuberechnung dieses ebenfalls nötig ist.
+
+\subsection{BarSharedMemory}
+Die letzte Abstraktionsebene stellt das \textit{BarSharedMemory} dar.
+Hierbei wird die \textit{SharedMemory} mit den benötigten Typen gekapselt.
+Relevant hierbei ist hauptsächlich, dass die Klassen \textit{UnitData} und \textit{Action}, welche die Daten für Einheiten und Aktionen abbilden, nicht direkt geschrieben werden.
+Stattdessen werden diese in \textit{std::optional} \cite{cppreference_optional} gekapselt.
+So kann bereits zur Erstellung des \textit{BarSharedMemory} Speicher für die eigenen Einheiten, eigenen Aktionen und generischen Einheiten allokiert werden, ohne bereits Daten schreiben zu müssen.
+
+Beim \textit{BarSharedMemory} handelt es sich um die einzige Klasse des gesamten Shared-Memory Moduls, welche über \textit{pybind} im Python-Package zur Verfügung gestellt wird.
+Dabei unterstützt \textit{pybind} die Verwendung von \textit{std::optional}, sodass auf der Python-Seite entweder \textbf{None} oder eine Instanz der erwarteten Klasse vorliegen.

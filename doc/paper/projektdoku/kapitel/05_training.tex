@@ -6,33 +6,29 @@ In diesem Kapitel wird der Trainingsprozess der entwickelten \ac{KI} beschrieben
 \section{Verwendeter Algorithmus}
 \label{sec:verwendeter-algorithmus}
 
-Für das Training der \ac{KI} wird \ac{MAPPO} verwendet. Dabei handelt es sich um eine Multi-Agenten-Erweiterung von \ac{PPO}, bei der mehrere Agenten gleichzeitig trainiert werden und gemeinsam ein übergeordnetes Ziel verfolgen. Der Algorithmus wurde unter anderem für kooperative Multi-Agenten-Szenarien untersucht und in verschiedenen Trainingsumgebungen eingesetzt. Eine davon ist die bereits in \cref{sec:vergleichbare-arbeiten} vorgestellte \ac{SMAC}v2-Umgebung. \cite{mappoPaper,mappoRepo}
+Für das Training der \ac{KI} wird \ac{MAPPO} verwendet. Der Algorithmus baut auf \ac{PPO} auf und erweitert diesen mit einem Multi-Agenten-Systemen. Dabei werden mehrere Agenten gemeinsam gleichzeitig trainiert. Jeder Agent lernt, seine eigene Aktionen so zu wählen, dass sie am meisten Rewards erzielen. MAPPO wurde bereits in verschiedenen Multi-Agenten-Projekten verwendet und unter anderem in der zuvor in \cref{sec:vergleichbare-arbeiten} vorgestellten \ac{SMAC}v2-Umgebung eingesetzt. \cite{mappoPaper,mappoRepo}
 
 \begin{figure}[htbp]
-    \centering
-    \includegraphics[width=0.95\textwidth]{mappo.png}
-    \caption{Aufbau des MAPPO-Algorithmus}
-    \label{fig:mappo}
+\centering
+\includegraphics[width=0.95\textwidth]{mappo.png}
+\caption{Aufbau des MAPPO-Algorithmus}
+\label{fig:mappo}
 \end{figure}
 
-Die grundlegende Architektur von \ac{MAPPO} ist in \cref{fig:mappo} dargestellt. Mehrere Agenten interagieren mit einer gemeinsamen Umgebung und erhalten jeweils Beobachtungen des aktuellen Spielzustands. Jeder Agent verwendet eine eigene Instanz der Policy, um auf Grundlage seiner Beobachtungen eine Aktion auszuwählen. Die Aktionen werden anschließend an die Umgebung übergeben und dort ausgeführt. Zusätzlich zur Policy wird ein geteilter Critic verwendet, der den Wert eines Zustands schätzt und damit die Bewertung der gewählten Aktionen unterstützt. \cite{mappoPaper}
+Wie in \cref{fig:mappo} zu sehen ist, interagieren mehrere Agenten mit einer gemeinsamen Umgebung. Jeder Agent erhält eine eigene individuelle Beobachtung des aktuellen Spielzustands für die Einheit, die dieser Agent steuert. Anhand dieser Informationen wählt seine Policy eine passende Aktion für diesen Zustand aus. Die Aktionen aller Agenten werden anschließend an die Umgebung übergeben und dort durchgeführt. Außerdem wird ein gemeinsamer Critic verwendet. Dieser bewertet die Möglichen Rewards eines Zustands und unterstützt damit die Bewertung der gewählten Aktionen der Policies während des Trainings. \cite{mappoPaper}
 
-Der Trainingsablauf beginnt damit, dass das Environment den Agenten jeweils eine individuelle Beobachtungen des aktuellen Spielzustands zur Verfügung stellt. Auf Grundlage dieser Beobachtungen wählen die Policies Aktionen aus, welche anschließend an das Environment übergeben werden. Das Environment führt die Aktionen im Spiel aus und liefert neue Beobachtungen sowie die entsprechenden Rewards zurück. Dieser Ablauf wird wiederholt, bis eine Episode beendet ist. Dies geschieht beispielsweise durch den Sieg einer Seite oder durch das Erreichen einer festgelegten maximalen Schrittzahl.
+Dieser Vorgang iteriert während des Trainings. Als Rückmeldung liefert die Umgebung neue Beobachtungen an jeden Agenten sowie die entsprechenden Rewards für die Policy. Die einzelnen Schritte werden so lange durchlaufen, bis eine Episode beendet ist. Das ist beispielsweise der Fall, wenn eine Seite den Kampf gewinnt oder die festgelegte maximale Anzahl an Schritten erreicht wird.
 
-Die während einer Episode gesammelten Übergänge werden in einem Rollout-Buffer gespeichert. Nach Abschluss der Datenerhebung werden daraus die Returns und Advantages mithilfe von \ac{GAE} berechnet. Diese Werte werden anschließend für die Aktualisierung der Policy und der Wertefunktion verwendet. Die Aktualisierung erfolgt auf Grundlage der PPO-Verlustfunktion, wie ebenfalls in \cref{fig:mappo} dargestellt. Die parallele Datenerhebung und Zusammenführung der Rollout-Buffer wird in \cref{sec:parallelisierung} genauer beschrieben. \cite{mappoPaper}
+Die während einer Episode gesammelten Übergänge werden in einem Rollout-Buffer gespeichert. Wenn die Datenerhebung abgeschlossen ist, werden die Returns und Advantages berechnet. Sie bilden anschließend die Grundlage für die Aktualisierung der Policies und der Wertefunktion. Dafür wird die PPO-Verlustfunktion verwendet, die ebenfalls in \cref{fig:mappo} dargestellt ist. \cite{mappoPaper}
 
-Für die Bewertung der Aktionen wird ein Reward verwendet, der verschiedene Ereignisse im Spiel berücksichtigt. Dazu gehören verursachter Schaden an gegnerischen Einheiten, Verluste eigener Einheiten, Abschüsse gegnerischer Einheiten sowie der Ausgang des Spiels. Zusätzlich wird eine Zeitstrafe verwendet. Die konkreten Gewichtungen dieser Bestandteile sind in der verwendeten Reward-Konfiguration festgelegt und sind je nach Szenario unterschiedlich.
-
-Die Implementierung orientiert sich am offiziellen MAPPO-Repository, welches neben dem Algorithmus auch Trainingsskripte und Konfigurationen für unterschiedliche Multi-Agenten-Umgebungen bereitstellt. \cite{mappoRepo}
+Der Reward gibt den Agenten eine Rückmeldung darüber, ob die ausgewählten Aktionen vorteilhaft oder schädlich waren. In diesem Projekt setzt sich der Reward aus mehreren Aspekten zusammen. Dazu zählen beispielsweise der verursachte Schaden an gegnerischen Einheiten, der Verlust eigener Einheiten und das Ausschalten von Gegnern. Auch ob ein Kampf gewonnen oder verloren wurde und eine Zeitstrafe werden berücksichtigt. Die Gewichtung der einzelnen Ereignisse ist in der Reward-Konfiguration festgelegt und kann je nach Trainingsszenario angepasst werden.
 
 \section{Szenarien}
 \label{sec:szenarien}
 
-Für das Training der \ac{KI} werden verschiedene Szenarien verwendet. Ein Szenario beschreibt die Ausgangsbedingungen eines Spiels und legt damit fest, unter welchen Bedingungen die Agenten trainiert werden. Dazu gehören insbesondere die Anzahl der Einheiten auf beiden Seiten, die verwendeten Einheitentypen sowie deren Startbedingungen.
+Für das Training der \ac{KI} werden verschiedene Szenarien verwendet. Ein Szenario beschreibt die Ausgangsbedingungen eines Spiels und legt damit fest, unter welchen Bedingungen die Agenten trainiert werden. Dazu gehören die Anzahl der Einheiten auf beiden Seiten, die verwendeten Einheitentypen und die Art und Weise, wie die KI trainiert wird.
 
 Durch die Verwendung verschiedener Szenarien kann untersucht werden, wie gut die \ac{KI} in unterschiedlichen Ausgangssituationen trainiert werden kann. Dabei können einzelne Einstellungen gezielt verändert werden, während die übrigen Bedingungen gleich bleiben. Auf diese Weise lässt sich nachvollziehen, welchen Einfluss beispielsweise eine veränderte Teamgröße auf das Training und die Leistung der \ac{KI} hat.
-
-Die verwendeten Szenarien unterscheiden sich hauptsächlich durch die Anzahl der Einheiten auf den beiden Seiten, aber auch in der Art und Weise wie die KI angelernt wird. Dadurch wird die \ac{KI} mit unterschiedlichen Kampfsituationen konfrontiert. Es werden vorallem Szenarien betrachtet, bei denen die von der \ac{KI} gesteuerte Seite mit einem Nachteil startet. Dadurch wird untersucht, ob die \ac{KI} auch unter ungünstigeren Ausgangsbedingungen erfolgreich agieren kann.
 
 \section{Parallelisierung}
 \label{sec:parallelisierung}
