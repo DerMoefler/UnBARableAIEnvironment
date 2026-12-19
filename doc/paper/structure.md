@@ -24,15 +24,15 @@
 4. Aufbau einer Trainingsumgebung (Ron)
    - Architektur (Ron)
    - Environment (Lukas)
-   - Integration in die Game Engine (Dorian)
-   - Synchronisation (Dorian)
+   - Integration in die Game Engine (Dorian) -
+   - Synchronisation (Dorian) -
    - Shared Memory (Ron)
 5. Training (Lennart)
    - Algorithmus (Lennart)
    - Szenarien (Lennart)
    - Parallelisierung (Lukas)
    - Curriculum Learning (Ron)
-   - Self Play (Dorian)
+   - Self Play (Dorian) -
 6. Ergebnisse (Lukas)
    - 20v23 (Lukas)
    - Curriculum Learning (Ron)
