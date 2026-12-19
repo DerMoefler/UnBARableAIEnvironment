@@ -24,6 +24,7 @@
 4. Aufbau einer Trainingsumgebung (Ron)
    - Architektur (Ron)
    - Environment (Lukas)
+   - Integration in die Game Engine (Dorian)
    - Synchronisation (Dorian)
    - Shared Memory (Ron)
 5. Training (Lennart)

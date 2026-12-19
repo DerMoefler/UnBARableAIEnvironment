@@ -40,11 +40,32 @@ Die Schleife des Environments ist in \cref{fig:envloop} abgebildet. Jede Environ
   \label{fig:envloop}
 \end{figure}
 
+\section{Integration in die Game Engine}
+Das Spiel \ac{BAR} wird berechnet von der Recoil Engine. Es wurden Änderungen am Code gemacht, damit die Engine genau das macht was vom Trainingsprozess vorgegeben wird. Im Folgenden wird erklärt welche Änderungen an der Recoil Engine und am Spiel \ac{BAR} vorgenommen wurden.
+
+\subsection{Docker Build Image}
+Der C++ Code, welcher inhaltlich zur Trainingsumgebung gehört, steht in dem \enquote{cpp} Ordner des UnBARableAIEnvironments, siehe \cite{environment_cpp_code}. Es wird Conan als Paketmanager verwendet, um die verwendeten Bibliotheken und ihre jeweiligen Abhängigkeiten zu verwalten.
+
+Die Recoil Engine wird in einem Docker Container gebaut, muss aber auch auf Code aus dem \enquote{cpp} Ordner zugreifen. Damit die Recoil Engine den Code aus dem \enquote{cpp} Ordner verwenden kann, wurde ein neues Docker-Image erstellt. Die bisherigen Images basierten auf Ubuntu 18.04 mit einer veralteten glibc-Version und sind deshalb inkompatibel mit den verwendeten Bibliotheken aus dem \enquote{cpp} Ordner. Um die Kompatiabilität zu gewährleisten, basiert das neue Image auf Ubuntu 22.04. Außerdem wird in das neue Image ebenfalls Conan installiert, um den gleichen einfachen Build Prozess wie im \enquote{cpp} Ordner ausführen zu können.
+
+Der Befehl mit dem das Image erstellt werden kann ist unten in der README in \cite{recoil_engine_docker} beschrieben. Um den Docker Container dann zu erstellen und die Recoil Engine und den Code aus dem \enquote{cpp} Ordner dann im Container zu bauen, braucht es ebenfalls nur einen Befehl der in der README in \cite{unbarableai_environment} zu finden ist.
+
+\subsection{Start der Engine}
+Der Benutzer startet ein Training, indem er den Python Trainingsprozess startet. Der Trainingsprozess muss dann den Engine-Prozess starten. Dies erfolgt über die Klasse EngineSession (vgl. \texttt{engine_session.py} aus \cite{environment_code}), in der zuerst ein Startscript basierend auf der angegebenen Trainingskonfiguration erstellt wird. 
+
+Das Startscript wird in der Klasse StartScriptBuilder (vgl. \texttt{startscript_builder.py} aus \cite{environment_code}) und definiert:
+\begin{itemize}
+\item welche Spieler oder AI an dem Spiel teilnehmen und zu welchem Team sie zugeordnet sind
+\item auf welcher Karte das Spiel stattfindet
+\item welche Startpositionen die Spieler haben
+\item weitere Spielregeln
+\end{itemize}
+
+
 \section{Synchronisation}\label{sec:synchronisation}
 Die Trainingsumgebung und der Engine-Prozess, der das Spiel simuliert, müssen aufeinander abgestimmt werden. Eine Möglichkeit ist es den Engine Prozess weiterlaufen zu lassen während die Trainingsumgebung eine Action auswählt. Dies hat jedoch den Nachteil, dass die Observation, auf welcher basierend die Aktion ausgewählt wurde und die Observation, zu der die Aktion im Spiel getätigt wird, nicht übereinstimmen. Zum Beispiel kann sich ein Gegner aus dem Sichtradius bewegen, während die Trainingsumgebung noch eine Aktion auswählt. Eine attack Aktion die diesen Gegner angreifen sollte hätte somit keine Wirkung mehr. Aus diesem Grund wurde entschieden den Trainingsprozess und Engine-Prozess synchron laufen zu lassen. Dadurch wartet der Engine-Prozess bis der Trainingsprozess sich entschieden hat welche Aktion er tätigt. Wie diese Synchronisation funktioniert wird im Folgenden beschrieben.
 
-\subsection{Start der Engine}
-Der Benutzer startet ein Training, indem er den Python Trainingsprozess startet. Der Trainingsprozess muss dann den Engine-Prozess starten. Dies erfolgt über die Klasse EngineSession (vgl. \texttt{engine_session.py} aus \cite{environment_code}), in der zuerst ein Startscript basierend auf der angegebenen Trainingskonfiguration erstellt wird
+
 
 
 
