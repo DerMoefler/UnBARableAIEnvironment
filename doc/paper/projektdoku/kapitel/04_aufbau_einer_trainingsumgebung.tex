@@ -344,10 +344,44 @@ Diese Berechnung wird im Konstruktor mit einem Laufzeitwert durchgeführt, kann 
 Dabei wird die externe Klasse \textit{LayoutValueRecursionContext}, welche das Konzept \textit{LayoutUpdateContext} erfüllt, genutzt, damit beim benötigten rekursiven Aufruf von \textit{update} in seiner Implementierung u.a. der Wert des Feldes übergeben werden kann.
 
 \subsection{SharedMemoryPosix}
-SegmentTable und so
+Die Klasse \textit{SharedMemoryPosix} dient als Abstraktionsschicht über den Systemaufrufen für \ac{POSIX} Shared-Memory.
+Dabei handhabt die Klasse das erstellen, beschreiben und löschen von \textit{Segmenten}.
+Ein \textit{Segment} beschreibt dabei einen bestimmten Bereich im Shared-Memory, in den rohe Bytes geschrieben werden können.
+Unter anderem wird die Einhaltung von Feldgrenzen hierbei von der Klasse gehandhabt.
+Um die Position, die Länge sowie die aktuelle Anzahl an geschriebenen Bytes zu speichern, werden zwei Hilfsklassen genutzt.
+Die \textit{SegmentTable} beschreibt, an welcher Stelle im Speicher sich welches \textit{Segment} mit welcher \textbf{SegmentID} befindet.
+Diese kann dabei dynamisch wachsen, wobei auf die Implementierung dessen hier nicht weiter eingegangen wird.
+An der durch die \textit{SegmentTable} angegebenen Position befindet sich ein \textit{SegmentHeader}, eine zweite Klasse welche die Größe und Anzahl beschriebener Bytes speichert.
+Für diesen \textit{SegmentHeader} bzw. die einzelnen Bestandteile der \textit{SegmentTable} wird ebenfalls das vorgestellte Serialisierungs-Modul genutzt, da diese Informationen sich sowohl im Shared-Memory befinden müssen, als auch zur Laufzeit in beiden Prozessen verwendbar sein müssen.
+
+Grundsätzlich gilt bei Veränderungen des Shared-Memory, welche über die in Kapitel \ref{sec:synchronisation} vorgestellte Synchronisation mitgeteilt werden, dass die \textit{SegmentTable} mit den \textit{SegmentHeadern} etc. neu gelesen werden müssen.
+Dies geschieht mithilfe der Funktion \textit{update}.
 
 \subsection{SharedMemory}
-Serializables, LayoutUpdateContext und so
+Die nächste Abstraktionsebene wird durch die Klasse \textit{SharedMemory} dargestellt.
+Hierbei handelt es sich um eine Template-Klasse, wobei sowohl die zugrundeliegende Implementierung ein Template-Parameter ist, als auch die unterstützten Typen als Template-Parameter-Pack angegeben werden.
+Die unterstützten Typen sind also bereits zur Compile-Zeit bekannt.
+Darüber hinaus ist es somit möglich, ebenfalls andere Implementierungen als das \textit{SharedMemoryPosix} zu nutzen, obwohl dies aktuell die einzig Verfügbare ist.
+
+Auf dieser Abstraktionsebene werden anstelle der Segmente mit rohen Bytes jetzt Typen betrachtet.
+Hier wird also explizit der vorgestellte Serialisierungs-Mechanismus benutzt, sodass alle nutzbaren Typen auch eine Implementierung voraussetzen.
+Das erste \textit{Segment} des \textit{SharedMemoryPosix} speicher dabei Informationen darüber, welche \textit{Serializables}, also serialisierte Objekte, es gibt, welche \textbf{SerializableID} sie haben, welche \textbf{SegmentID} das Hauptsegment dieses \textit{Serializables} im \textit{SharedMemoryPosix} hat und um welchen Typen es sich handelt.
+Dieses Segment wird als \textit{SerializablesTable} bezeichnet.
+
+Für Typen, welche \textit{TrivialSerializable} nicht erfüllen, fällt das Lesen und Schreiben hier deutlich komplexer aus.
+Unter anderem wird analog zu \textit{Layout} während den rekursiven Aufrufen eine externe Klasse benötigt, um notwendige Daten zwischen den Aufrufen zur Verfügung zu stellen.
+In diesem Fall wird die Klasse \textit{ShmReadContext} benötigt.
+Dabei sei an dieser Stelle gesagt, dass für das Projekt im Prinzip nur \textit{TrivialSerializables} relevant waren, sodass diese Funktionalität nicht vollständig getestet ist und keine abschließende Aussage zu seiner Funktionalität gemacht werden kann.
+
+Auch die \textit{SharedMemory} Klasse benötigt zwangsläufig eine \textit{update} Methode, welche in diesem Fall neben dem Aufruf des \textit{update} der verwendeten Implementierung ebenfalls die \textit{SerializablesTable} neu erstellen muss.
+Darüber hinaus wird für jedes \textit{Serializable} ein \textit{Layout} gespeichert, sodass eine Neuberechnung dieses ebenfalls nötig ist.
 
 \subsection{BarSharedMemory}
-Abstraktion mit optionals und pybind
+Die letzte Abstraktionsebene stellt das \textit{BarSharedMemory} dar.
+Hierbei wird die \textit{SharedMemory} mit den benötigten Typen gekapselt.
+Relevant hierbei ist hauptsächlich, dass die Klassen \textit{UnitData} und \textit{Action}, welche die Daten für Einheiten und Aktionen abbilden, nicht direkt geschrieben werden.
+Stattdessen werden diese in \textit{std::optional} \cite{cppreference_optional} gekapselt.
+So kann bereits zur Erstellung des \textit{BarSharedMemory} Speicher für die eigenen Einheiten, eigenen Aktionen und generischen Einheiten allokiert werden, ohne bereits Daten schreiben zu müssen.
+
+Beim \textit{BarSharedMemory} handelt es sich um die einzige Klasse des gesamten Shared-Memory Moduls, welche über \textit{pybind} im Python-Package zur Verfügung gestellt wird.
+Dabei unterstützt \textit{pybind} die Verwendung von \textit{std::optional}, sodass auf der Python-Seite entweder \textbf{None} oder eine Instanz der erwarteten Klasse vorliegen.
