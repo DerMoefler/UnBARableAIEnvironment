@@ -56,7 +56,7 @@ Im Trainingsprozess erwartet im Root Verzeichnis des eigenen Benutzers einen Ord
 \subsection{Start der Engine}
 Der Benutzer startet ein Training, indem er den Python Trainingsprozess startet. Der Trainingsprozess muss dann den Engine-Prozess starten. Dies erfolgt über die Klasse EngineSession (vgl. \texttt{engine\_session.py} aus \cite{environment_code}), in der zuerst ein Startscript basierend auf der angegebenen Trainingskonfiguration erstellt wird. 
 
-Das Startscript wird in der Klasse StartScriptBuilder (vgl. \texttt{startscript\_builder.py} aus \cite{environment_code}) und definiert:
+Das Startscript wird in der Klasse StartScriptBuilder (vgl. \texttt{startscript\_builder.py} aus \cite{environment_code}) erstellt und definiert:
 \begin{itemize}
 \item welche Spieler oder AI an dem Spiel teilnehmen und zu welchem Team sie zugeordnet sind
 \item auf welcher Karte das Spiel stattfindet
@@ -64,12 +64,34 @@ Das Startscript wird in der Klasse StartScriptBuilder (vgl. \texttt{startscript\
 \item weitere Spielregeln
 \end{itemize}
 
-Das Lua Gadget, welches zu dem \ac{BAR} Code hinzugefügt wurde (vgl. \cref{sec:bardataordner}), ermöglicht noch mehr Einstellmöglichkeiten im Startscript. So können am Anfang jedes Spiels die Commander entfernt werden und eine definierte Anzahl an Startunits gespawnt werden. So kann ermöglicht werden, dass vorgegebene Trainingszenarien (zum Beispiel 3 Pawns gegen 3 Pawns) simuliert werden können und das bauen anderer Units komplett ausgestellt werden kann. 
+Das Lua Gadget, welches zu dem \ac{BAR} Code hinzugefügt wurde (vgl. \cref{sec:bardataordner}), ermöglicht über sogenannte Modoptions noch mehr Einstellmöglichkeiten im Startscript \cite{bar_data_gadgets_widgets}. Dazu gehören:
+\begin{itemize}
+\item \texttt{rl\_team1\_spawn} und \texttt{rl\_team2\_spawn}: welche Einheiten in welcher Anzahl für die beiden Teams zu Beginn einer Episode erzeugt werden
+\item \texttt{rl\_team1\_allowed} und \texttt{rl\_team2\_allowed}: welche Einheitentypen pro Team erlaubt sind; andere Einheiten werden bei aktiviertem \texttt{rl\_enforce\_allowed} entfernt
+\item \texttt{rl\_spawn\_spacing}: der Abstand zwischen den erzeugten Einheiten
+\item \texttt{rl\_remove\_initial} und \texttt{rl\_remove\_decorations}: ob die standardmäßig erzeugten Startunits (z.\,B. der Commander) und Dekorationen der Karte entfernt werden
+\item \texttt{unbarable\_max\_steps}: die maximale Anzahl an Schritten einer Episode, nach der das Gadget die Episode als truncated beendet
+\end{itemize}
 
-Wenn der Engine Prozess gestartet wird, wird dafür die ausführbare Datei \texttt{spring-headless} verwendet. Im Gegensatz zur regulären Engine \texttt{spring} verzichtet diese auf die grafische Darstellung des Spiels. Dadurch werden keine Ressourcen für das Rendern der Spielgrafik benötigt, was insbesondere beim parallelen Ausführen mehrerer Trainingsumgebungen von Vorteil ist.
+Neben dem Gadget erhält auch die eigene Skirmish-AI (siehe \cref{sec:skirmish-ai}) Optionen aus dem Startscript. Dazu gehören das Intervall in Frames, in dem die AI eine neue Observation schreibt (\texttt{unbarable\_update\_interval\_frames}), der Frame des ersten Updates (\texttt{unbarable\_first\_update\_frame}), die Schrittweite einer Bewegungsaktion (\texttt{unbarable\_move\_step\_size}) sowie die Namen der verwendeten Einheitentypen.
 
-\subsection{AI-API}
-Bestehende Skirmish AIs, wie die BARbarianAI, können über die Skirmish AI Schnittstelle mit der game Engine interagieren. Über dieselbe Schnittstelle wird auch die UnBARableAI eingebunden \cite{recoil_engine_code}. Die UnBARableAI ist die Schnittstelle für die Trainingsumgebung. Sie liest den aktuellen Spielzustand aus der Engine aus und führt Aktionen im Spiel aus, die von der Trainingsumgebung gesendet werden.
+Im Trainingsmodus wird die Spielgeschwindigkeit über die Modoptions \texttt{minSpeed}, \texttt{maxSpeed} und \texttt{startSpeed} stark erhöht. Da die Engine ohnehin auf den Trainingsprozess wartet (siehe \cref{sec:synchronisation}), läuft das Spiel dadurch so schnell, wie der Trainingsprozess Aktionen berechnen kann. Zusätzlich wird im Trainingsmodus die Engine-Variante \texttt{spring-headless} ohne grafische Ausgabe gestartet, während für ein Spiel gegen einen Menschen die Variante \texttt{spring} mit \ac{GUI} und normaler Spielgeschwindigkeit verwendet wird.
+
+Ist das Startscript erstellt, legt die EngineSession pro von der KI gesteuertem Team einen \ac{gRPC}-Server und ein Shared-Memory an. Der Name des Shared-Memory wird dem Engine-Prozess über die Umgebungsvariable \texttt{UNBARABLEAI\_SHM\_NAME\_<TeamID>} übergeben. Anschließend wird die Engine mit dem Startscript, dem \enquote{bar-data} Ordner als Isolation-Verzeichnis und einem eigenen Schreibverzeichnis pro Engine-Instanz als Unterprozess gestartet.
+
+\subsection{UnBARableAI Skirmish-AI}\label{sec:skirmish-ai}
+Die Recoil Engine bietet eine Schnittstelle für sogenannte Skirmish-AIs. Das sind Programme, die als Bibliothek von der Engine geladen werden und ein Team im Spiel steuern. Die mitgelieferten Gegner wie die SimpleAI sind ebenfalls über diese Schnittstelle angebunden. Für dieses Projekt wurde in der Recoil Engine eine eigene Skirmish-AI mit dem Namen \enquote{UnBARableAI} implementiert \cite{recoil_engine_code}. Diese trifft selbst keine Entscheidungen, sondern dient nur als Bindeglied zwischen dem Spiel und dem Trainingsprozess.
+
+Die Engine ruft die Skirmish-AI über Ereignisse auf. Folgende Ereignisse werden von der UnBARableAI verarbeitet:
+\begin{itemize}
+\item \texttt{EVENT\_INIT}: Die AI liest ihre Optionen aus dem Startscript, öffnet das zugehörige Shared-Memory und setzt den Zustand der vorherigen Episode zurück.
+\item \texttt{EVENT\_UNIT\_CREATED}: Neue Einheiten werden registriert und erhalten eine eigene, fortlaufende ID. Eigene Kampfeinheiten werden zusätzlich auf \enquote{Hold Fire} gestellt, damit sie nicht automatisch feuern, sondern nur über die Angriffsaktion der KI.
+\item \texttt{EVENT\_UPDATE}: Wird von der Engine in jedem Frame aufgerufen. In den konfigurierten Update-Frames schreibt die AI die Observation in das Shared-Memory, wartet auf den Trainingsprozess und führt danach die erhaltenen Aktionen aus (siehe \cref{sec:synchronisation}).
+\item \texttt{EVENT\_LUA\_MESSAGE}: Empfängt die Nachricht über das Ende einer Episode vom Lua Gadget.
+\item \texttt{EVENT\_RELEASE}: Wird beim Beenden des Spiels aufgerufen und räumt die internen Datenstrukturen auf.
+\end{itemize}
+
+Die Aktionen, die die KI pro Einheit ausführen kann, sind \enquote{nichts tun}, \enquote{angreifen} sowie eine Bewegung um eine feste Schrittweite nach oben, rechts, unten oder links. Beim Angriff wird zusätzlich übergeben, welche gegnerische Einheit angegriffen werden soll.
 
 
 \section{Synchronisation}\label{sec:synchronisation}
