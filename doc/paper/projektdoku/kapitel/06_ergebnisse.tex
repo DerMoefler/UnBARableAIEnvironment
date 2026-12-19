@@ -67,3 +67,60 @@ Ron
 
 \section{Self Play}
 \label{sec:selfPlayResults}
+
+Für das Self Play wurde das in \cref{sec:selfPlay} beschriebene Verfahren im Szenario 3 gegen 3, Einheitentypen: armpw, armrock, armham angewendet. Beide Teams besitzen dieselbe Anzahl und Art von Einheiten, sodass keine Seite einen Vorteil hat. Trainiert wurde über 1520 Episoden mit einer maximalen Episodenlänge von 10000 Schritten. Die verwendete Reward-Konfiguration und die Hyperparameter sind in \cref{lst:reward-selfplay} dargestellt.
+
+\begin{lstlisting}[caption={Reward-Konfiguration des Self-Play-Trainings}, label={lst:reward-selfplay}]
+"reward": {
+    "damage_enemy_coef": 1.0,
+    "damage_own_coef": 0.5,
+    "enemy_kill": 2.0,
+    "own_death": 2.0,
+    "win": 0.0,
+    "loss": 0.0,
+    "time_penalty": 0.0007,
+    "clip_min": -10.0,
+    "clip_max": 10.0
+},
+"mappo": {
+    "actor_lr": 5e-5,
+    "critic_lr": 1e-4,
+    "gamma": 0.997,
+    "gae_lambda": 0.98
+}
+\end{lstlisting}
+
+\subsection{Verlauf des Trainings}
+In \cref{fig:selfplay-episode-lenght} ist die Anzahl der Schritte über die Episoden dargestellt, in \cref{fig:selfplay-entropie} die Entropie der Policy.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.9\textwidth]{bilder/episodelenght.png}
+  \caption{Anzahl der Schritte pro Episode beim Self Play}
+  \label{fig:selfplay-episode-lenght}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.9\textwidth]{bilder/entropieSelfplay.png}
+  \caption{Verlauf der Entropie beim Self Play}
+  \label{fig:selfplay-entropie}
+\end{figure}
+
+Die Anzahl der Spielerzüge pro Episode nimmt im Verlauf des Trainings deutlich ab. Während zu Beginn durchschnittlich etwa 7000 bis 9000 Spielerzüge benötigt werden, sinkt die Episodenlänge ab etwa Episode 500 auf überwiegend 1500 bis 3000 Spielerzüge. Dies deutet darauf hin, dass die Kämpfe zunehmend schneller entschieden werden.
+
+Die Entropie der Policy zeigt hingegen keinen kontinuierlich fallenden Verlauf. Nach anfänglich relativ konstanten Werten treten ab etwa Episode 400 stärkere Schwankungen auf. Im weiteren Trainingsverlauf steigt die Entropie tendenziell an und bleibt auf einem vergleichsweise hohen Niveau. Dies deutet darauf hin, dass die Policy weiterhin unterschiedliche Aktionen mit relevanten Wahrscheinlichkeiten auswählt und sich nicht auf wenige Aktionen festlegt.
+
+\subsection{Bewertung gegen die SimpleAI}
+Da die Siegesrate beim Self Play wenig über die tatsächliche Leistung aussagt, wurde die trainierte Policy nach 421 Episoden gegen die SimpleAI getestet. Dabei wurde die Policy noch bis Episode 480 weitertrainiert wobei alle 8 Episoden ein PPO Update durchgeführt wurde.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.9\textwidth]{bilder/Winratesimpnachself.png}
+  \caption{Siegesrate und Rewards der per Self Play trainierten KI gegen die SimpleAI}
+  \label{fig:selfplay-simpleai}
+\end{figure}
+
+Die in \cref{fig:selfplay-simpleai} dargestellte Siegesrate gegen die SimpleAI schwankt zu Beginn der Evaluation deutlich. Nach einem anfänglichen Rückgang auf etwa 30 bis 40\,\% steigt sie ab Episode 440 wieder an und erreicht zwischenzeitlich etwa 60\,\%. Gegen Ende des Trainings stabilisiert sich die Siegesrate bei ungefähr 50 bis 55\,\%. Der durchschnittliche Reward pro Episode schwankt um den Wert null und zeigt keinen eindeutigen Aufwärtstrend. 
+
+Die Ergebnisse zeigen, dass die durch Self Play trainierte Policy gegen die SimpleAI konkurrenzfähig ist, jedoch keine dauerhaft hohe Siegesrate erreicht. Ein direkter Vergleich mit einer ausschließlich gegen die SimpleAI trainierten Policy ist anhand dieser Ergebnisse noch nicht möglich.
