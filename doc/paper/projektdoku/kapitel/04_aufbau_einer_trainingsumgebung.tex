@@ -51,9 +51,9 @@ Die Recoil Engine wird in einem Docker Container gebaut, muss aber auch auf Code
 Der Befehl mit dem das Image erstellt werden kann ist unten in der README in \cite{recoil_engine_docker} beschrieben. Um den Docker Container dann zu erstellen und die Recoil Engine und den Code aus dem \enquote{cpp} Ordner dann im Container zu bauen, braucht es ebenfalls nur einen Befehl der in der README in \cite{unbarableai_environment} zu finden ist.
 
 \subsection{Start der Engine}
-Der Benutzer startet ein Training, indem er den Python Trainingsprozess startet. Der Trainingsprozess muss dann den Engine-Prozess starten. Dies erfolgt über die Klasse EngineSession (vgl. \texttt{engine_session.py} aus \cite{environment_code}), in der zuerst ein Startscript basierend auf der angegebenen Trainingskonfiguration erstellt wird. 
+Der Benutzer startet ein Training, indem er den Python Trainingsprozess startet. Der Trainingsprozess muss dann den Engine-Prozess starten. Dies erfolgt über die Klasse EngineSession (vgl. \texttt{engine\_session.py} aus \cite{environment_code}), in der zuerst ein Startscript basierend auf der angegebenen Trainingskonfiguration erstellt wird. 
 
-Das Startscript wird in der Klasse StartScriptBuilder (vgl. \texttt{startscript_builder.py} aus \cite{environment_code}) und definiert:
+Das Startscript wird in der Klasse StartScriptBuilder (vgl. \texttt{startscript\_builder.py} aus \cite{environment_code}) und definiert:
 \begin{itemize}
 \item welche Spieler oder AI an dem Spiel teilnehmen und zu welchem Team sie zugeordnet sind
 \item auf welcher Karte das Spiel stattfindet
