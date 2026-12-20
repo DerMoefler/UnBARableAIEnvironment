@@ -4,11 +4,11 @@ In diesem Kapitel werden theoretische und praktische Grundlagen erklärt, die f�
 \section{Grundlagen}\label{sec:grundlagen}
 Im Folgenden werden die theoretischen Grundlagen von \ac{RL} und anderen \ac{ML}-Arten erklärt. Diese \ac{ML}-Algorithmen trainieren ein \ac{NN}, welches in dieser Arbeit nicht genauer erläutert wird.
 \subsection{\acl{RL}}\label{sec:reinforcement-learning}
-\acl{RL} ist ein Konzept des maschinellen Lernens. Dieser umfasst mehrere Einzelteile, darunter den Agenten, welcher die Entscheidungen trifft, seine Umgebung, die beobachtet wird und die äußere Vorgabe, die einen gewünschten Zustand vorgibt und den aktuellen Zustand bewertet.
-Der Agent ist ein autonomes System, welcher Entscheidungen trifft, die seine Umgebung beeinflussen. Dabei werden die Entscheidungen ohne Beeinflussung eines externen Benutzers getroffen. Der Agent kann verschiedene Formen haben, wie eine Tabelle oder ein neuronales Netz (siehe \cref{sec:deeq-q-network}). Der Agent ist der Teil, welcher die Entscheidungen berechnet.
+\acl{RL} ist ein Konzept des maschinellen Lernens. Dieses umfasst mehrere Einzelteile, darunter den Agenten, welcher die Entscheidungen trifft, seine Umgebung, die beobachtet wird und die äußere Vorgabe, die einen gewünschten Zustand vorgibt und den aktuellen Zustand bewertet.
+Der Agent ist ein autonomes System, welches Entscheidungen trifft, die seine Umgebung beeinflussen. Dabei werden die Entscheidungen ohne Beeinflussung eines externen Benutzers getroffen. Der Agent kann verschiedene Formen haben, wie eine Tabelle oder ein neuronales Netz (siehe \cref{sec:deeq-q-network}). Der Agent ist der Teil, welcher die Entscheidungen berechnet.
 
-Es entsteht eine wiederholende Datenfolge, bei dem der Zustand der Umgebung gemessen wird, daraus wird vom Agenten eine Aktion getroffen und basierend auf der Aktion verändert sich die Umgebung. Je nachdem, ob die Umgebung sich positiv oder negativ für das vorgegebene Ziel verändert, wird der Agent belohnt oder bestraft. 
-Die jeweils gemessenen Zustände der Umgebung werden als Beobachtung oder Observation bezeichnet. Die Umgebung mit der, der Agent interagiert ist das Environment und die Bewertung des Agenten wird als Reward bezeichnet.
+Es entsteht eine sich wiederholende Datenfolge, bei dem der Zustand der Umgebung gemessen wird, daraus wird vom Agenten eine Aktion getroffen und basierend auf der Aktion verändert sich die Umgebung. Je nachdem, ob die Umgebung sich positiv oder negativ für das vorgegebene Ziel verändert, wird der Agent belohnt oder bestraft. 
+Die jeweils gemessenen Zustände der Umgebung werden als Beobachtung oder Observation bezeichnet. Die Umgebung, mit der der Agent interagiert, ist das Environment und die Bewertung des Agenten wird als Reward bezeichnet.
 
 Zu Beginn des Trainings hat ein Agent eine zufällig initialisierte Wertefunktion, die Policy genannt wird, weshalb dieser zunächst durch zufällige Aktionen mit dem Environment interagiert. Mit dem Verlauf des Trainings nimmt die Zufälligkeit der Aktionen ab.
 Eins der Hauptprobleme von \ac{RL} ist das Problem von \glqq Exploration and Exploitation\grqq{}, oder zu Deutsch \glqq Erkundung und Ausbeutung\grqq{}. Dabei geht es darum, dass der Agent einen Mittelweg findet und Eingaben tätigt, die ihm sowohl Belohnungen bringen als auch neue Möglichkeiten ausprobiert, um ein globales Maximum zu finden. Dieses Problem wird durch die korrekte Balance der Trainingsparameter minimiert.
@@ -35,14 +35,14 @@ Bei 4 Gewinnt handelt es sich um ein 2-Personen-Spiel, bei dem jeder Spieler ver
   \caption[4 Gewinnt]{4 Gewinnt aus der Petting Zoo Umgebung \cite{4gewinntPZ}}\label{fig:pettingzooc4}
 \end{figure}
 
-Die Umgebung umfasst ein 6x7 Gitter, bei dem die Spieler abwechselnd eine Spalte auswählen, in das ein Marker ihrer Farbe platziert wird. Der Marker fällt auf den untersten freien Slot und eine volle Spalte ist nicht auswählbar. Die Umgebung verhindert illegale Züge und erkennt, wenn einer der beiden Spieler gewonnen hat oder das Spiel endet, weil kein freies Feld verfügbar ist und kein Spieler gewonnen hat. In dem abgebildeten Spiel in \cref{fig:pettingzooc4} hat der rote Spieler gewonnen, da dieser in der ersten Spalte von links 4 Marker in eine senkrechte Reihe gebracht hat. \cite{4gewinntPZ}
+Die Umgebung umfasst ein 6x7 Gitter, bei dem die Spieler abwechselnd eine Spalte auswählen, in die ein Marker ihrer Farbe platziert wird. Der Marker fällt auf den untersten freien Slot und eine volle Spalte ist nicht auswählbar. Die Umgebung verhindert illegale Züge und erkennt, wenn einer der beiden Spieler gewonnen hat oder das Spiel endet, weil kein freies Feld verfügbar ist und kein Spieler gewonnen hat. In dem abgebildeten Spiel in \cref{fig:pettingzooc4} hat der rote Spieler gewonnen, da dieser in der ersten Spalte von links 4 Marker in eine senkrechte Reihe gebracht hat. \cite{4gewinntPZ}
 
 \subsection{\acl{DQN}}\label{sec:deeq-q-network}
 Unter den angewendeten Algorithmen befindet sich \acl{DQN}, welcher ein \ac{RL} Algorithmus ist. \ac{DQN} ist eine Erweiterung des Algorithmus Q-Learning. Beide Algorithmen handeln nach dem Prinzip aus \cref{sec:reinforcement-learning}. Zusammengefasst bedeutet dies, dass der Agent den Zustand seiner Umgebung aufnimmt, daraufhin eine Aktion mit einer gewissen Zufälligkeit auswählt und die Folgen seiner Aktion bewertet werden.
 
-Für ein simpleres Verständnis wird zunächst Q-Learning erklärt. Bei Q Learning wird für jede mögliche Aktion in einem Zustand ein Wert gespeichert, der die Qualität dieser Aktion in diesem Zustand beschreibt. Dieser Wert wird Q-Wert genannt. Der Agent wählt dann die Aktion mit dem höchsten Q-Wert aus. Nach jeder Aktion wird der Q-Wert aktualisiert, sodass er den neuen Zustand und den erhaltenen Reward berücksichtigt. Die Q-Werte werden in einem Q-Table gespeichert. Aus diesem Grund eignet sich der Algorithmus nur bei kleinen Zustandsräumen mit wenig möglichen Aktionen und diskreten Zuständen. Bei dem Spiel 4 Gewinnt sind mit dem in \cref{sec:4-gewinnt} festgelegten Spielregeln ungefähr 4,5 Billionen Spielzustände möglich \cite{4gewinnt}, daher ist Q-Learning nicht zielführend.
+Für ein simpleres Verständnis wird zunächst Q-Learning erklärt. Bei Q Learning wird für jede mögliche Aktion in einem Zustand ein Wert gespeichert, der die Qualität dieser Aktion in diesem Zustand beschreibt. Dieser Wert wird Q-Wert genannt. Der Agent wählt dann die Aktion mit dem höchsten Q-Wert aus. Nach jeder Aktion wird der Q-Wert aktualisiert, sodass er den neuen Zustand und den erhaltenen Reward berücksichtigt. Die Q-Werte werden in einem Q-Table gespeichert. Aus diesem Grund eignet sich der Algorithmus nur bei kleinen Zustandsräumen mit wenigen Aktionen und diskreten Zuständen. Bei dem Spiel 4 Gewinnt sind mit den in \cref{sec:4-gewinnt} festgelegten Spielregeln ungefähr 4,5 Billionen Spielzustände möglich \cite{4gewinnt}, daher ist Q-Learning nicht zielführend.
 
-Der Unterschied von \ac{DQN} zu Q-Learning ist, dass der Q-Table durch zwei neuronale Netze ersetzt wird. Dadurch ist die zu speichernde Datenmenge weniger von der Anzahl der möglichen Zustände abhängig. Zudem ist es möglich den Algorithmus auf Systeme anzuwenden, die indiskret sind. Der Grund für mehrere neuronale Netze besteht darin, dass das zweite Netz das Training stabilisiert. Während das Policy-Netz die Policy anwendet, um von einem Zustand die optimale Aktion auszuwählen und sich selbst über Backpropagation aktualisiert, behält das Target-Netz einen Zustand des Policy-Netzes fest und kopiert dessen Parameter zyklisch. \cite{qlearning}
+Der Unterschied von \ac{DQN} zu Q-Learning ist, dass der Q-Table durch zwei neuronale Netze ersetzt wird. Dadurch ist die zu speichernde Datenmenge weniger von der Anzahl der möglichen Zustände abhängig. Zudem ist es möglich den Algorithmus auf Systeme anzuwenden, die nicht diskret sind. Der Grund für mehrere neuronale Netze besteht darin, dass das zweite Netz das Training stabilisiert. Während das Policy-Netz die Policy anwendet, um von einem Zustand die optimale Aktion auszuwählen und sich selbst über Backpropagation aktualisiert, behält das Target-Netz einen Zustand des Policy-Netzes fest und kopiert dessen Parameter zyklisch. \cite{qlearning}
 
 \subsection{\acl{PPO}}\label{sec:proximal-policy-optimization}
 Ein weiterer Algorithmus ist \acl{PPO}. Im Gegensatz zu \ac{DQN}, das auf einer Wertefunktion basiert, zählt \ac{PPO} zu den Policy-Gradient-Verfahren. Der Agent lernt dabei direkt eine Policy, die angibt, mit welcher Wahrscheinlichkeit er in einem bestimmten Zustand eine Aktion auswählt. \ac{PPO} ist ein On-Policy-Verfahren. Das bedeutet, dass der Agent seine Trainingsdaten selbst sammelt, indem er mit dem Environment interagiert und dabei seine aktuelle Policy verwendet. \cite{schulman2017ppo,huggingfacePPO}
@@ -63,23 +63,23 @@ Die Erklärungen basieren auf den Quellen \cite{geeksforgeeks2026mcts} und \cite
 \begin{figure}[H]
   \centering
   \includegraphics[width=1\textwidth]{mcts.png}
-  \caption[MCTS]{Die Vier-Phasen von \ac{MCTS} \cite{geeksforgeeks2026mcts}}
+  \caption[MCTS]{Die vier Phasen von \ac{MCTS} \cite{geeksforgeeks2026mcts}}
   \label{fig:mcts}
 \end{figure}
 
-In der Selektionsphase wird zunächst anhand einer Heuristik, der bisher erkundeten Knoten ein nicht-terminales Blatt ausgewählt.
+In der Selektionsphase wird zunächst anhand einer Heuristik der bisher erkundeten Knoten ein nicht-terminales Blatt ausgewählt.
 In der Expansionsphase werden an das Blatt nun alle weiteren möglichen Knoten hinzugefügt und ihre Bewertung initialisiert.
 Hier könnte statt allen Knoten stattdessen auch nur ein Knoten hinzugefügt werden.
-In der folgenden Simulationsphase wird der beste Knoten ausgewählt und, sofern er nicht terminal ist, zufällige Züge gespielt, bis ein terminaler Zustand erreicht wird.
+In der folgenden Simulationsphase wird der beste Knoten ausgewählt und, sofern er nicht terminal ist, werden zufällige Züge gespielt, bis ein terminaler Zustand erreicht wird.
 In der letzten Phase der Backpropagation wird der Reward (+1 gewonnen / -1 verloren) nach oben propagiert.
 Im Prinzip speichert jeder Knoten, wie oft er besucht wurde und das durchschnittliche Ergebnis (also wie oft relativ gewonnen wurde, ein Wert von -1 bis 1).
 Die in der Selektionsphase verwendete Heuristik berücksichtigt dabei sowohl den durchschnittlichen Reward, sodass Züge mit höherem Reward öfter gespielt werden (Exploitation), als auch die Anzahl der Besuche des Zustands, sodass selten erkundete Züge erneut erkundet werden (Exploration).
-Somit wird sichergestellt, dass prinzipiell gute Züge, welche jedoch zufällig zu einer Niederlage geführt werden, akkurat bewertet werden.
+Somit wird sichergestellt, dass prinzipiell gute Züge, welche jedoch zufällig zu einer Niederlage geführt haben, akkurat bewertet werden.
 Für eine unendliche Wiederholung des Algorithmus strebt der in der \ac{MCTS} erkundete Subbaum gegen den realen Baum des gesamten Spiels.
 
 \ac{MCTS} wurde 2017 von DeepMind verwendet, um eine \ac{KI} \textit{AlphaGo} für das Spiel Go zu entwickeln, wozu eine wissenschaftliche Arbeit \cite{silver2017masteringgo} existiert.
 In dieser wird der beschriebene, klassische \ac{MCTS} Ansatz um ein neuronales Netz ergänzt.
-Diese hat dabei ein Policy-Head, welche die Heuristik der Selektionsphase übernimmt.
+Diese hat dabei einen Policy-Head, welche die Heuristik der Selektionsphase übernimmt.
 Darüber hinaus besteht ein Value-Head, welcher in der vorherigen Simulationsphase nun anstelle zufälliger Züge direkt den erwarteten Reward jedes Zuges schätzt und basierend darauf auswählt und die Backpropagation durchführt.
 Durch diese Erweiterung gelang es AlphaGo die besten Go-Spieler der Welt zu schlagen.
 
@@ -95,7 +95,7 @@ Erwähnt sei an dieser Stelle, dass zum Zeitpunkt der Betrachtung von \ac{MCTS} 
 \end{figure}
 
 Bei 4 Gewinnt handelt es sich um ein gelöstes Spiel, das heißt es kann algorithmisch der beste Zug berechnet werden. 
-Die Prozentzahl der ausgewählten Züge durch die Implementierung, welche optimal sind, sind in der vorangegangenen Abbildung grün.
+Die Prozentzahl der ausgewählten Züge durch die Implementierung, welche optimal sind, ist in der vorangegangenen Abbildung grün.
 Laut eigenen Angaben werden die 9 Generationen in ca. 15 Minuten auf einer RTX3090 trainiert \cite{shinde2024c4a0}.
 Aufgrund der Leistung von klassischem \ac{MCTS} wurde diese Lösung nicht ebenfalls selbst implementiert und lediglich zur späteren Einordnung nachvollzogen.
 
@@ -176,25 +176,25 @@ Im weiteren Verlauf des Projektes ist das Auslesen des \ac{GUI}, trotz des erfol
 \section{Wahl des Spiels}\label{sec:wahl-des-spiels}
 Bei der Definition des Projekts muss zunächst ein geeignetes Spiel ausgewählt werden. Dabei sollte das Spiel genügend Entscheidungsmöglichkeiten bieten, um verschiedene \ac{RL}-Algorithmen fordernd darauf anwenden zu können. Außerdem muss es möglich sein, den aktuellen Spielzustand auszulesen und die Aktionen der \ac{KI} an das Spiel zu übermitteln. Eine vorhandene Schnittstelle oder die Möglichkeit, das Spiel selbst anzupassen, erleichtert die technische Umsetzung.
 
-Für das Projekt werden drei Spiele näher betrachtet: Pokémon Showdown, Super Smash Bros. Melee und Beyond All Reason. Sie unterscheiden sich in ihren Spielmechaniken, als auch in den technischen Möglichkeiten, sie mit einer Trainingsumgebung zu verbinden.
+Für das Projekt werden drei Spiele näher betrachtet: Pokémon Showdown, Super Smash Bros. Melee und Beyond All Reason. Sie unterscheiden sich sowohl in Spielmechaniken, als auch in den technischen Möglichkeiten, sie mit einer Trainingsumgebung zu verbinden.
 
 \subsection{Pokémon Showdown}\label{sec:pokemon-showdown}
 Pokémon Showdown ist ein Open-Source-Kampfsimulator, der direkt über den Webbrowser genutzt werden kann. In einem Kampf treten zwei Spieler mit ihren jeweiligen Pokémon-Teams gegeneinander an. Bei einem normalen Einzelkampf besteht jedes Team aus bis zu sechs Pokémon. Diese unterscheiden sich durch ihre Statuswerte, Fähigkeiten und die ihnen zur Verfügung stehenden Attacken. Ziel ist es, alle Pokémon des gegnerischen Teams kampfunfähig zu machen. \cite{pokemonShowdownIntro}
 
 Die Kämpfe laufen rundenbasiert ab. Zu Beginn jeder Runde wählen die Spieler eine Attacke für ihr aktives Pokémon aus oder entscheiden sich dafür, es gegen ein anderes Teammitglied auszutauschen. Welche Aktion zuerst ausgeführt wird, hängt unter anderem vom Initiative-Wert der Pokémon ab. Auch die Pokémon-Typen, ihre Fähigkeiten und die gewählten Attacken haben Einfluss auf den Kampfverlauf. Hinzu kommen zufällige Ereignisse, beispielsweise kritische Treffer oder zusätzliche Attackeneffekte. Dadurch reicht es nicht aus, einfach nur eine möglichst starke Attacke auszuwählen. Die Spieler müssen auch einschätzen, welche Aktionen ihr Gegner möglicherweise ausführt. \cite{pokemonShowdownIntro}
 
-Pokémon Showdown ist vorallem auf Grund der technischen Anbindung für die Entwicklung einer KI. Da das Projekt Open Source ist, stehen neben der Webseite auch die zugrunde liegenden Funktionen zur Simulation von Pokémon-Kämpfen zur Verfügung. Über eine dokumentierte Schnittstelle lassen sich Aktionen an den Simulator übergeben und Informationen zum aktuellen Kampfzustand abrufen. Außerdem kann Pokémon Showdown über die Kommandozeile gestartet werden. Die Kommunikation erfolgt dabei über die Standardein- und -ausgabe, sodass auch Programme in anderen Programmiersprachen darauf zugreifen können. \cite{pokemonShowdownRepo,pokemonShowdownSimulator}
+Pokémon Showdown ist vor allem interessant aufgrund der technischen Anbindung für die Entwicklung einer KI. Da das Projekt Open Source ist, stehen neben der Webseite auch die zugrunde liegenden Funktionen zur Simulation von Pokémon-Kämpfen zur Verfügung. Über eine dokumentierte Schnittstelle lassen sich Aktionen an den Simulator übergeben und Informationen zum aktuellen Kampfzustand abrufen. Außerdem kann Pokémon Showdown über die Kommandozeile gestartet werden. Die Kommunikation erfolgt dabei über die Standardein- und -ausgabe, sodass auch Programme in anderen Programmiersprachen darauf zugreifen können. \cite{pokemonShowdownRepo,pokemonShowdownSimulator}
 
-Das Spiel bringt aber auch einige Herausforderungen für das Training einer \ac{KI} mit sich. Es gibt zahlreiche mögliche Spielzustände, Aktionen und Sonderfälle, die im Training berücksichtigt werden müssen. Dazu gehören die verfügbaren Attacken, die hohen Anzahl an verfügbaren Pokémon, die Möglichkeit Pokémon auszuwechseln und die unterschiedlichen Eigenschaften die jedes Pokémon im Team haben kann. Außerdem kennt ein Spieler zu Beginn nicht alle Informationen über das gegnerische Team. Zusammen mit den zufälligen Ereignissen macht das den weiteren Kampfverlauf schwerer vorhersehbar. Pokémon Showdown bietet damit eine interessante Grundlage für die Entwicklung einer strategischen \ac{KI}, erfordert aufgrund seiner Komplexität aber auch einen entsprechenden Aufwand bei der Entwicklung und beim Training.
+Das Spiel bringt aber auch einige Herausforderungen für das Training einer \ac{KI} mit sich. Es gibt zahlreiche mögliche Spielzustände, Aktionen und Sonderfälle, die im Training berücksichtigt werden müssen. Dazu gehören die verfügbaren Attacken, die hohe Anzahl an verfügbaren Pokémon, die Möglichkeit Pokémon auszuwechseln und die unterschiedlichen Eigenschaften die jedes Pokémon im Team haben kann. Außerdem kennt ein Spieler zu Beginn nicht alle Informationen über das gegnerische Team. Zusammen mit den zufälligen Ereignissen macht das den weiteren Kampfverlauf schwerer vorhersehbar. Pokémon Showdown bietet damit eine interessante Grundlage für die Entwicklung einer strategischen \ac{KI}, erfordert aufgrund seiner Komplexität aber auch einen entsprechenden Aufwand bei der Entwicklung und beim Training.
 
 \subsection{Super Smash Bros Melee}\label{sec:smash}
-Das Spiel Super Smash Bros Melee ist ein Kampfspiel, welches 2002 von der Firma Nintendo für den Nintendo Gamecube veröffentlicht wurde \cite{ssbm}. Dabei treten bis zu vier Gegner in einer 2 dimensionalen Arena gegeneinander an. Jeder Spieler kann einen von 25 Charakteren auswählen, bei dem jeder einzelne einen eigenen Move-Pool und spezielle Gimmicks besitzt. Das Spiel hat 24 Jahre nach Release weiterhin eine Online Präsenz durch Turniere und Emulatoren, wie dem Dolphin-Emulator. 
+Das Spiel Super Smash Bros Melee ist ein Kampfspiel, welches 2002 von der Firma Nintendo für den Nintendo Gamecube veröffentlicht wurde \cite{ssbm}. Dabei treten bis zu vier Gegner in einer 2 dimensionalen Arena gegeneinander an. Jeder Spieler kann einen von 25 Charakteren auswählen, bei dem jeder einzelne einen eigenen Move-Pool und spezielle Gimmicks besitzt. Das Spiel hat 24 Jahre nach Release weiterhin eine Online Präsenz durch Turniere und Emulatoren, wie den Dolphin-Emulator. 
 
 Das Ziel des Spiels ist es den Gegner kampfunfähig zu machen, was auf zwei Wegen möglich ist. Zum einen kann der Gegner von der schwebenden Plattform des Spiels befördert werden und daran gehindert werden diese wieder zu betreten, sodass dieser in den Abgrund fällt oder dem Gegner wird genügend Schaden zugefügt, dass dieser aus dem Sichtfeld befördert wird.
 
-Das Spiel hat drei Vorteile, die es für die Entwicklung einer \ac{KI} interessant machen. Zum einen sind die Mechaniken des Spiels sehr komplex und bietet viele Möglichkeiten, eine \ac{KI} zu trainieren. Des Weiteren gibt es ein Diet-Melee Modus, bei dem der grafische Aufwand des Spiels stark verringert wird. Hinzu kommt, dass es die Python Open Source Bibliotheken, Dolphin Memory Engine und libmelee gibt. Die Dolphin Memory Engine kann Speicheradressen auslesen, die von dem Dolphin-Emulator verwendet werden um Position, Schaden und den aktuellen Frame eines Charakters auslesen kann. Die Bibliothek libmelee ermöglicht direkte Eingaben in das Spiel von einem Python Skript.
+Das Spiel hat drei Vorteile, die es für die Entwicklung einer \ac{KI} interessant machen. Zum einen sind die Mechaniken des Spiels sehr komplex und bieten viele Möglichkeiten, eine \ac{KI} zu trainieren. Des Weiteren gibt es ein Diet-Melee-Modus, bei dem der grafische Aufwand des Spiels stark verringert wird. Hinzu kommt, dass es die Python Open Source Bibliotheken, Dolphin Memory Engine und libmelee gibt. Die Dolphin Memory Engine kann Speicheradressen auslesen, die von dem Dolphin-Emulator verwendet werden um Position, Schaden und den aktuellen Frame eines Charakters auszulesen. Die Bibliothek libmelee ermöglicht direkte Eingaben in das Spiel von einem Python Skript.
 
-Für die Entwicklung einer \ac{KI} für Super Smash Bros Melee gibt es bereits einige Projekte, die sich mit der Entwicklung von \ac{ML} Algorithmen beschäftigen. Darunter befindet sich das Projekt \glqq slippi-ai\grqq{} von der Firma OpenAI, welches auf GitHub veröffentlicht wurde. \cite{slippi}
+Für die Entwicklung einer \ac{KI} für Super Smash Bros Melee gibt es bereits einige Projekte, die sich mit der Entwicklung von \ac{ML} Algorithmen beschäftigen. Darunter befindet sich das Projekt \glqq slippi-ai\grqq{}, welches auf GitHub veröffentlicht wurde. \cite{slippi}
 
 \subsection{\acl{BAR}}\label{sec:beyond-all-reason}
 Bei \acl{BAR} handelt es sich laut Angaben des Entwicklers auf der offiziellen Website \cite{bar} um ein \ac{RTS} Spiel mit besonders realistischer Simulation der Schlachten von Armeen, welche potenziell tausende Einheiten umfassen können.
@@ -209,7 +209,7 @@ Da Macro und Micro prinzipiell isoliert betrachtet werden könnten, bietet \ac{B
 \ac{BAR} bietet sich hier besonders an, da es sich um ein Open-Source Projekt handelt. 
 Dabei ist \ac{BAR} ein Spiel, welches auf die Recoil-Engine aufsetzt und mit seiner Lua-\ac{API} die Spiellogik implementiert \cite{barrepo}. 
 Die Recoil-Engine ist ebenfalls Open-Source \cite{recoilenginerepo}.
-Somit sind Modifikationen z.B. für ein reduziertes Spiel einfacherer durchführbar, als bei Closed-Source Spielen.
+Somit sind Modifikationen z.B. für ein reduziertes Spiel einfacher durchführbar, als bei Closed-Source Spielen.
 Darüber hinaus ist im Gegensatz zu den vorherigen Spielen für \ac{BAR} vorab keine bereits bestehende \ac{KI} bekannt. 
 Das Spiel liefert zwar eine einfachere \ac{KI} (die SimpleAI) und eine komplexere, einstellbare \ac{KI} (die BARbarianAI) mit, jedoch handelt es sich hierbei nicht um neuronale Netze, sondern um Gegner, die auf Algorithmen basieren.
 Diese könnten jedoch potenziell als Trainingsgegner dienen.
@@ -217,7 +217,7 @@ Diese könnten jedoch potenziell als Trainingsgegner dienen.
 Unter Berücksichtigung der genannten Aspekte und des Ausschlusses der in den vorherigen Kapiteln genannten Spiele wird final \acl{BAR} als Spiel ausgewählt, für welches in diesem Projekt eine \ac{KI} trainiert werden soll.
 
 \section{Vergleichbare Arbeiten}\label{sec:vergleichbare-arbeiten}
-Obwohl es wie im vorangegangenen Kapitel dargestellt keine bestehende \ac{KI} für \acl{BAR} bekannt ist, gibt es dennoch vergleichbare Spiele wie das genannte StarCraft II. 
+Obwohl, wie im vorangegangenen Kapitel dargestellt, keine bestehende \ac{KI} für \acl{BAR} bekannt ist, gibt es dennoch vergleichbare Spiele wie das genannte StarCraft II. 
 Für dieses Spiel gibt es hingegen \ac{KI}-Ansätze. 
 Google DeepMind hat 2019 ihre \ac{KI} \textit{Alphastar} vorgestellt, welche gegen den professionellen StarCraft II Spieler \textit{MaNa} 5-0 gewann \cite{alphastarBlog}. 
 Die Entwicklung von Alphastar wird in der Quelle \cite{alphastarPaper} beschrieben und ein Teil des verwendeten Codes (laut README die generelle Architektur und Daten-Reader sowie Offline-Trainings- und Evaluationsskripte) wurde auf Github veröffentlicht \cite{alphastarRepo}.

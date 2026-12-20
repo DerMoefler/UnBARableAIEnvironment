@@ -42,17 +42,17 @@ Die Funktionalität des Environments innerhalb eines Gymnasiums muss zwei Schrit
 \subsection{Schnittstellen des Environments}
 Das Environment bildet die Schnittstelle zwischen der Engine und dem Training. Dabei werden die beiden Funktionen \glqq Step\grqq{} und \glqq Reset\grqq{} implementiert. 
 
-In der Reset-Funktion wird die Engine auf den Anfangszustand einer Episode zurückgesetzt. Dabei werden die Positionen und Leben der Einheiten auf den einen definierten Ausgangszustand gebracht und die initiale Observation von der Engine an das Environment übergeben. Jegliche Nutzdaten werden zwischen Engine und Environment über das Shared-Memory kommuniziert, welches in \cref{sec:shared-memory} erklärt wird.
+In der Reset-Funktion wird die Engine auf den Anfangszustand einer Episode zurückgesetzt. Dabei werden die Positionen und Leben der Einheiten auf einen definierten Ausgangszustand gebracht und die initiale Observation von der Engine an das Environment übergeben. Jegliche Nutzdaten werden zwischen Engine und Environment über das Shared-Memory kommuniziert, welches in \cref{sec:shared-memory} erklärt wird.
 
 Die Step-Funktion erwartet eine neue Observation von der Engine, sowie eine Liste der aktuell legalen Aktionen. Nach Erhalt der nötigen Informationen gibt die Funktion die aktuelle Observation, den resultierenden Reward und die Information, ob die Episode terminated oder truncated ist, zurück. Die Begriffe terminated und truncated beschreiben den Zustand einer Episode. Eine Episode ist terminated, wenn das Spiel gewonnen oder verloren wurde. Eine Episode ist truncated, wenn die maximale Länge einer Episode erreicht wurde.
 
-Aus dem Grund, dass das Environment und die Engine Prozesse mit verschiedenem Zeittakt sind, erfolgt eine Sychronisierung zwischen den Prozessen, die in \cref{sec:synchronisation} erklärt wird.
+Aus dem Grund, dass das Environment und die Engine Prozesse mit verschiedenem Zeittakt sind, erfolgt eine Synchronisierung zwischen den Prozessen, die in \cref{sec:synchronisation} erklärt wird.
 
 \subsection{Reward Berechnung}
-Mittels eines Reward Calculators wird der Reward jedes Steps berechnet. Zunächst wird dieser nach einem Reset mit 0 initialisiert, da am Anfang jeder Episode kein Reward vorliegt. Danach wird anhand der Gewichtung der Reward Konfiguration mit jedem Step der neue Reward kalkuliert, indem die Observation mit der vorhergegangenen Observation verglichen wird. Die konkrete Konfiguration der Rewards wird in \cref{chap:training} näher erläutert.
+Mittels eines Reward Calculators wird der Reward jedes Steps berechnet. Zunächst wird dieser nach einem Reset mit 0 initialisiert, da am Anfang jeder Episode kein Reward vorliegt. Danach wird anhand der Gewichtung der Reward Konfiguration mit jedem Step der neue Reward kalkuliert, indem die Observation mit der vorangegangenen Observation verglichen wird. Die konkrete Konfiguration der Rewards wird in \cref{chap:training} näher erläutert.
 
 \subsection{Environment-Loop}\label{sec:envLoop}
-Die Schleife des Environments ist in \cref{fig:envloop} abgebildet. Jede Environment startet mit einem Reset, worauf die Steps folgen, markiert an Pfeil 1 in \cref{fig:envloop}. Die Steps laufen so lange, bis die Episode terminated oder truncated ist. Danach wird die Episode beendet und das Environment wird erneut zurückgesetzt, woraufhin eine neue Episode gestartet wird. 
+Die Schleife des Environments ist in \cref{fig:envloop} abgebildet. Jedes Environment startet mit einem Reset, worauf die Steps folgen, markiert an Pfeil 1 in \cref{fig:envloop}. Die Steps laufen so lange, bis die Episode terminated oder truncated ist. Danach wird die Episode beendet und das Environment wird erneut zurückgesetzt, woraufhin eine neue Episode gestartet wird. 
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.7\textwidth]{environment_loop.png}
@@ -95,7 +95,7 @@ Das Lua Gadget, welches zu dem \ac{BAR} Code hinzugefügt wurde (vgl. \cref{sec:
 \item \texttt{unbarable\_max\_steps}: die maximale Anzahl an Schritten einer Episode, nach der das Gadget die Episode als truncated beendet
 \end{itemize}
 
-Neben dem Gadget erhält auch die eigene Skirmish-AI (siehe \cref{sec:skirmish-ai}) Optionen aus dem Startscript. Dazu gehören das Intervall in Frames, in dem die AI eine neue Observation schreibt (\texttt{unbarable\_update\_interval\_frames}), der Frame des ersten Updates (\texttt{unbarable\_first\_update\_frame}), die Schrittweite einer Bewegungsaktion (\texttt{unbarable\_\-move\_\-step\_\-size}) sowie die Namen der verwendeten Einheitentypen.
+Neben dem Gadget erhält auch die eigene Skirmish-AI (siehe \cref{sec:skirmish-ai}) Optionen aus dem Startscript. Dazu gehören das Intervall in Frames, in dem die AI eine neue Observation schreibt (\texttt{unbarable\_update\_interval\_frames}), der Frame des ersten \newline Updates (\texttt{unbarable\_first\_update\_frame}), die Schrittweite einer \newline Bewegungsaktion (\texttt{unbarable\_\-move\_\-step\_\-size}) sowie die Namen der verwendeten Einheitentypen.
 
 Im Trainingsmodus wird die Spielgeschwindigkeit über die Modoptions \texttt{minSpeed}, \texttt{maxSpeed} und \texttt{startSpeed} stark erhöht. Da die Engine ohnehin auf den Trainingsprozess wartet (siehe \cref{sec:synchronisation}), läuft das Spiel dadurch so schnell, wie der Trainingsprozess Aktionen berechnen kann. Zusätzlich wird im Trainingsmodus die Engine-Variante \texttt{spring-headless} ohne grafische Ausgabe gestartet, während für ein Spiel gegen einen Menschen die Variante \texttt{spring} mit \ac{GUI} und normaler Spielgeschwindigkeit verwendet wird.
 
@@ -143,7 +143,7 @@ In \cref{fig:sequenzdiagramm} ist dieser Ablauf zwischen Engine und Trainingspro
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.7\textwidth]{sequenzdiagramm.png}
-  \caption[Sequenzdiagramm]{Sequenzdiagramm zur beschreibung der Synchronisation zwischen Engine- und Trainingsprozess}
+  \caption[Sequenzdiagramm]{Sequenzdiagramm zur Beschreibung der Synchronisation zwischen Engine- und Trainingsprozess}
   \label{fig:sequenzdiagramm}
 \end{figure}
 
@@ -161,20 +161,20 @@ Empfängt die Skirmish-AI diese Nachricht, schreibt sie eine letzte, terminale O
 Werden beide Teams von der UnBARableAI gesteuert, wie beim Self Play (siehe \cref{sec:selfPlay}), besitzt jedes Team einen eigenen \ac{gRPC}-Server und ein eigenes Shared-Memory. Die Engine ruft die beiden Skirmish-AIs innerhalb eines Frames nacheinander auf. Da der Aufruf der ersten AI blockiert, bis der Trainingsprozess ihn freigibt, kann die zweite AI erst danach ihre Observation schreiben. Das Environment wechselt deshalb bei jedem Aufruf der Step-Funktion das aktive Team. Ein Schritt der Episode ist abgeschlossen, sobald alle gesteuerten Teams einmal gehandelt haben. Am Ende einer Episode wird die terminale Observation jedes Teams einzeln abgeholt und freigegeben, da das Gadget die Nachrichten nacheinander verschickt.
 
 \section{Shared-Memory}\label{sec:shared-memory}
-Shared-Memory ist grundsätzlich einer der schnellsten \ac{IPC}-Methoden, bei dem sich zwei Prozesse denselben Arbeitsspeicher-Bereich teilen.
+Shared-Memory ist grundsätzlich eine der schnellsten \ac{IPC}-Methoden, bei dem sich zwei Prozesse denselben Arbeitsspeicher-Bereich teilen.
 Die Notwendigkeit von Shared-Memory ergibt sich daraus, dass jeder Prozess vom Betriebssystem einen eigenen, virtuellen Speicherbereich erhält \cite{GIT}. 
-Dieser virtuelle Speicherbereich wird dabei von der \ac{MMU}, welche die virtuellen Adressen in die physischen Adressen übersetzt \cite{GIT}.
+Dieser virtuelle Speicherbereich wird dabei von der \ac{MMU} verwaltet, welche die virtuellen Adressen in die physischen Adressen übersetzt \cite{GIT}.
 Dabei ist nicht garantiert, dass die Adressen, welche sequentiell im virtuellen Speicher erscheinen, auch sequentiell im physischen Speicher liegen \cite{GIT}.
 Damit zwei Prozesse dennoch denselben Speicherbereich nutzen können, existiert das Konzept des Shared-Memory, bei dem der Betriebssystem-Kernel einen Speicherbereich reserviert, welcher über entsprechende Systemaufrufe erzeugt, gelöscht und von einzelnen Prozessen in den eigenen virtuellen Speicher abgebildet werden können.
 
 Somit befindet sich das Shared-Memory an unterschiedlichen Stellen im virtuellen Speicherbereich der nutzenden Prozesse, obwohl sie auf denselben physischen Speicher zugreifen und diesen somit teilen können.
-Unter Linux liegt eine Implementierung des \ac{POSIX} Shared-Memory vor, dessen Dokumentation in den Linux-Mangpages in Quelle \cite{linuxShmPosix} zu finden ist.
+Unter Linux liegt eine Implementierung des \ac{POSIX} Shared-Memory vor, deren Dokumentation in den Linux-Mangpages in Quelle \cite{linuxShmPosix} zu finden ist.
 
 In den Boost-C++-Bibliotheken gibt es als Teil des Moduls Boost.Interprocess \cite{boostInterprocess} eine Implementierung zur einfacheren Nutzung von Shared-Memory \cite{boostInterprocessMappedRegion}.
 Quelle \cite{boostInterprocessMappedRegion} implementiert dabei jedoch nur eine simple Abstraktionsschicht, sodass das genannte \ac{POSIX} Shared-Memory nicht über die direkten Systemaufrufe genutzt würde und somit eine höhere Portabilität bestünde.
 Darüber hinaus werden jedoch weitere Mechanismen in Boost.Interprocess zur Verfügung gestellt wie z.B. Allocator \cite{boostInterprocess}.
 
-Unter der Annahme, eine eigene Implementierung auf Basis des \ac{POSIX} Shared-Memory unter Linux sei realistisch und stelle darüber hinaus einen interessante zu untersuchenden Teilaspekt dar, sowie unzureichender Auseinandersetzung mit Boost.Interprocess bzw. weiteren möglichen Methoden wurde sich dazu entschieden, einen eigenen Shared-Memory Mechanismus zum Datenaustausch zu implementieren.
+Unter der Annahme, eine eigene Implementierung auf Basis des \ac{POSIX} Shared-Memory unter Linux sei realistisch und stelle darüber hinaus einen interessanten zu untersuchenden Teilaspekt dar, sowie unzureichender Auseinandersetzung mit Boost.Interprocess bzw. weiteren möglichen Methoden wurde sich dazu entschieden, einen eigenen Shared-Memory Mechanismus zum Datenaustausch zu implementieren.
 Diese Entscheidung wird im Kapitel \ref{sec:reflexion} genauer betrachtet und reflektiert.
 Die folgenden Unterkapitel legen dar, wie die eigene Implementierung des Shared-Memory ausfällt.
 
@@ -183,13 +183,13 @@ Zu Beginn der Erklärung zum eigenen Shared-Memory erfolgt in diesem Kapitel ein
 
 Prinzipiell sind bei der Implementierung zwei übergeordnete Module entstanden: die Abstraktion des Shared-Memory, welche es erlaubt Instanzen unterstützter Klassen zu schreiben und zu lesen, sowie ein Serialisierungs-Mechanismus, welcher zur Compile-Zeit die Definition zur Serialisierung bzw. Deserialisierung solcher Klassen zur Verfügung stellt.
 
-Wie bereits in vorigen Kapitel beschrieben, nutzt das Shared-Memory im Kern die \ac{POSIX} Implementierung. 
+Wie bereits im vorigen Kapitel beschrieben, nutzt das Shared-Memory im Kern die \ac{POSIX} Implementierung. 
 Dies wird durch die Klasse \textit{SharedMemoryPosix} abstrahiert, welche es erlaubt, Segmente einer bestimmten Größe anzulegen, zu beschreiben (solange ausreichend Platz verfügbar ist) und zu löschen.
 Die Klasse \textit{SharedMemory} verwendet das auf Byte-Ebene operierende \textit{SharedMemoryPosix}, um anstelle roher Bytes nun Instanzen von unterstützten Typen zu schreiben, lesen und löschen.
 Die letzte Abstraktionsebene wird von der Klasse \textit{BarSharedMemory} implementiert, welche anstelle generischer Typen das \textit{SharedMemory} mit den benötigten Typen verwendet, und explizite Funktionen z.B. für das Setzen des \textit{EngineStatus} zur Verfügung stellt.
 
 Die Serialisierung bietet eine Bibliothek, mit der zur Compile-Zeit die Serialisierung bzw. Deserialisierung definiert werden kann.
-Dabei können entweder wie z.B. für fundamentale Typen eigenen Funktionen geschrieben werden, oder \textit{Fields} definiert werden und, sofern die Typen jedes \textit{Fields} die Serialisierung unterstützten, lediglich eine Funktion zur Konstruktion des Typen aus den \textit{Fields} angegeben werden.
+Dabei können entweder wie z.B. für fundamentale Typen eigene Funktionen geschrieben werden, oder \textit{Fields} definiert werden und, sofern die Typen jedes \textit{Fields} die Serialisierung unterstützen, lediglich eine Funktion zur Konstruktion des Typen aus den \textit{Fields} angegeben werden.
 Bei solchen Typen ist es darüber hinaus möglich anzugeben, ob sie als Teil des Hauptsegments serialisiert werden sollen, oder ob sie ein eigenes Segment erhalten sollen.
 Die Typen der \textit{Fields} können dabei selbst solche zusammengesetzten Typen sein.
 Ein \textit{Field} kann dabei entweder ein \textit{SingleField} sein, also einen einzelnen Wert haben, oder, wie z.B bei einer Liste, ein \textit{MultiField} sein, welches eine unbestimmte Anzahl an Instanzen des dem \textit{MultiField} zugrundeliegenden Typen beinhaltet.
@@ -199,7 +199,7 @@ Zur Laufzeit kann auf Basis der Serialisierungs-Definition eine Instanz der Klas
 
 \subsection{SerializeInformation}
 Die Funktionen bzw. Informationen zur Serialisierung bzw. Deserialisierung eines Typen werden mithilfe des Klassentemplates \textit{SerializeInformation} angegeben.
-In Listing \ref{lst:serialize-information-primary} ist das Primäre Klassentemplate dafür angegeben.
+In Listing \ref{lst:serialize-information-primary} ist das primäre Klassentemplate dafür angegeben.
 \begin{listing}[H]
 \begin{minted}{cpp}
 template <typename T>
@@ -216,8 +216,8 @@ In C++20 kann damit ein Konzept definiert werden, welches einen Typen \textbf{T}
 template <typename T>
 concept Serializable = SerializeInformation<T>::c_serializable;
 \end{minted}
-Soll nun eine Definition für die Serialisierung gegeben werden, kann eine Partielle bzw. Vollständige Templatespezialisierung genutzt werden.
-Für integrale Typen \cite{cppreference_integral} würde diese Spezialisierung also folgende beginnen:
+Soll nun eine Definition für die Serialisierung gegeben werden, kann eine partielle bzw. vollständige Templatespezialisierung genutzt werden.
+Für integrale Typen \cite{cppreference_integral} würde diese Spezialisierung als folgende beginnen:
 \begin{listing}[H]
 \begin{minted}{cpp}
 template <std::integral T>
@@ -228,9 +228,9 @@ struct SerializeInformation {
 \caption{Beginn der Spezialisierung von \textit{SerializeInformation} für \textit{std::integral} \cite{cppreference_integral}}
 \label{lst:serialize-information-integral-base}
 \end{listing}
-Wie Eingangs beschrieben besteht die Möglichkeit, Methoden zur Serialisierung bzw. Deserialisierung zu implementieren oder \textit{Fields} anzugeben und eine Implementierung zum Zugriff auf die Felder sowie zur Instanziierung des Typen aus den einzelnen Feldern zu definieren.
+Wie eingangs beschrieben besteht die Möglichkeit, Methoden zur Serialisierung bzw. Deserialisierung zu implementieren oder \textit{Fields} anzugeben und eine Implementierung zum Zugriff auf die Felder sowie zur Instanziierung des Typen aus den einzelnen Feldern zu definieren.
 Die beiden Möglichkeiten werden anhand integraler Typen bzw. des \textit{std::vector} \cite{cppreference_vector} erklärt.
-In Listing \ref{lst:serialize-information-integral-full} ist die vollständige Spezialisierung für integral Typen angegeben.
+In Listing \ref{lst:serialize-information-integral-full} ist die vollständige Spezialisierung für integrale Typen angegeben.
 \begin{listing}[h]
 \begin{minted}{cpp}
 template <std::integral T>
@@ -315,11 +315,11 @@ Dabei wird lediglich der Typ des \textit{Field} angegeben.
 Bei einem \textit{MultiField} ist zusätzlich ein Längenfeld anzugeben.
 Dies ist darin begründet, dass so anhand des Längenfeldes das Ende valider Daten berechnet werden kann, obwohl z.B. mehr Speicher reserviert wurde.
 Für das \textit{MultiField} der Elemente des \textit{std::vector} ist darüber hinaus spezifiziert, dass es \textit{inline} ist.
-Diese ist ein anderes \textit{inline} als das auf Typ-Ebene.
+Dieses ist ein anderes \textit{inline} als das auf Typ-Ebene.
 Hier bedeutet das \textit{inline} auf Feld-Ebene, dass das Feld als Teil des übergeordneten Typen serialisiert wird, während das \textit{inline} auf Typ-Ebene umgekehrt definiert, ob der Typ, wenn er \textit{Field} eines anderen Typen ist, als Teil dessen serialisiert werden soll oder ein eigenes Segment erhält.
 Es folgen Methoden zum Zugriff auf die \textit{Fields} ausgehend von einer Instanz des \textit{std::vector} zur Laufzeit sowie zur Konstruktion aus Werten für die \textit{Fields}.
 
-Mithilfe dieser beiden Mechanismen können Serialisierungs-Informationen für sämtliche Typen zur implementiert werden.
+Mithilfe dieser beiden Mechanismen können Serialisierungs-Informationen für sämtliche Typen implementiert werden.
 Dabei ist zur Compile-Zeit bekannt, ob ein Typ unterstützt wird und ob dieser z.B. eine konstante Größe hat oder nicht.
 Diese Eigenschaft wird u.a. im nächsten Kapitel genutzt, um trivial zu serialisierende Typen zu erkennen.
 
@@ -327,7 +327,7 @@ Diese Eigenschaft wird u.a. im nächsten Kapitel genutzt, um trivial zu serialis
 Der Begriff des \textit{TrivialSerializable} beschreibt einen Typen, dessen gesamte Größe zur Compile-Zeit bekannt ist und für den nur ein einzelnes Segment gebraucht wird.
 Sämtliche Typen mit einem \textit{MultiField} sind folglich bereits ausgeschlossen.
 Zur Überprüfung liegt ein Konzept vor.
-Es wurden Operationen zur einfachen Serialisierung und Deserialisierung solcher Typen hinzugefügt (bei zusammengesetzten Typen reduziert sich hier der Aufwand) und der Berechnung von Feldgrößen bzw. Feldoffsets.
+Es wurden Operationen zur einfachen Serialisierung und Deserialisierung solcher Typen hinzugefügt (bei zusammengesetzten Typen reduziert sich hier der Aufwand) und zur Berechnung von Feldgrößen bzw. Feldoffsets.
 
 Solche Typen sind besonders einfach im Shared-Memory zu behandeln, da nur ein Segment mit fester Größe allokiert werden muss.
 Sie werden ebenfalls intern in den Shared-Memory Klassen genutzt, da im Shared-Memory neben den Nutzdaten auch Metainformationen über Position von Segmenten etc. benötigt werden.
@@ -335,7 +335,7 @@ In den entsprechenden Kapiteln zu diesen Klassen wird darauf genauer eingegangen
 
 \subsection{Layout}
 Handelt es sich bei einem Typen nicht um ein \textit{TrivialSerializable}, werden mehr Informationen benötigt.
-Besonders bei variabler Größer, muss zum Anlegen der Segmente für eine Instanz zur Laufzeit die benötigte Größe berechnet werden.
+Besonders bei variabler Größe muss zum Anlegen der Segmente für eine Instanz zur Laufzeit die benötigte Größe berechnet werden.
 Diesen Zweck erfüllt die \textit{Layout} Klasse.
 Da es bei dieser Klasse im Gegensatz zu \textit{SerializeInformation} nicht zu einer Spezialisierung durch den Endnutzer kommt, wird hier die Implementierung nur oberflächlich beschrieben.
 Bei \textit{Layout} handelt es sich um eine Templateklasse, welche ein \textit{Serializable} als Template-Parameter erhält.
@@ -347,7 +347,7 @@ Dabei wird die externe Klasse \textit{LayoutValueRecursionContext}, welche das K
 
 \subsection{SharedMemoryPosix}
 Die Klasse \textit{SharedMemoryPosix} dient als Abstraktionsschicht über den Systemaufrufen für \ac{POSIX} Shared-Memory.
-Dabei handhabt die Klasse das erstellen, beschreiben und löschen von \textit{Segmenten}.
+Dabei handhabt die Klasse das Erstellen, Beschreiben und Löschen von \textit{Segmenten}.
 Ein \textit{Segment} beschreibt dabei einen bestimmten Bereich im Shared-Memory, in den rohe Bytes geschrieben werden können.
 Unter anderem wird die Einhaltung von Feldgrenzen hierbei von der Klasse gehandhabt.
 Um die Position, die Länge sowie die aktuelle Anzahl an geschriebenen Bytes zu speichern, werden zwei Hilfsklassen genutzt.
@@ -363,15 +363,15 @@ Dies geschieht mithilfe der Funktion \textit{update}.
 Die nächste Abstraktionsebene wird durch die Klasse \textit{SharedMemory} dargestellt.
 Hierbei handelt es sich um eine Template-Klasse, wobei sowohl die zugrundeliegende Implementierung ein Template-Parameter ist, als auch die unterstützten Typen als Template-Parameter-Pack angegeben werden.
 Die unterstützten Typen sind also bereits zur Compile-Zeit bekannt.
-Darüber hinaus ist es somit möglich, ebenfalls andere Implementierungen als das \textit{SharedMemoryPosix} zu nutzen, obwohl dies aktuell die einzig Verfügbare ist.
+Darüber hinaus ist es somit möglich, ebenfalls andere Implementierungen als das \textit{SharedMemoryPosix} zu nutzen, obwohl dies aktuell die einzig verfügbare ist.
 
 Auf dieser Abstraktionsebene werden anstelle der Segmente mit rohen Bytes jetzt Typen betrachtet.
 Hier wird also explizit der vorgestellte Serialisierungs-Mechanismus benutzt, sodass alle nutzbaren Typen auch eine Implementierung voraussetzen.
-Das erste \textit{Segment} des \textit{SharedMemoryPosix} speicher dabei Informationen darüber, welche \textit{Serializables}, also serialisierte Objekte, es gibt, welche \textbf{SerializableID} sie haben, welche \textbf{SegmentID} das Hauptsegment dieses \textit{Serializables} im \textit{SharedMemoryPosix} hat und um welchen Typen es sich handelt.
+Das erste \textit{Segment} des \textit{SharedMemoryPosix} speichert dabei Informationen darüber, welche \textit{Serializables}, also serialisierte Objekte, es gibt, welche \textbf{SerializableID} sie haben, welche \textbf{SegmentID} das Hauptsegment dieses \textit{Serializables} im \textit{SharedMemoryPosix} hat und um welchen Typen es sich handelt.
 Dieses Segment wird als \textit{SerializablesTable} bezeichnet.
 
 Für Typen, welche \textit{TrivialSerializable} nicht erfüllen, fällt das Lesen und Schreiben hier deutlich komplexer aus.
-Unter anderem wird analog zu \textit{Layout} während den rekursiven Aufrufen eine externe Klasse benötigt, um notwendige Daten zwischen den Aufrufen zur Verfügung zu stellen.
+Unter anderem wird analog zu \textit{Layout} während der rekursiven Aufrufe eine externe Klasse benötigt, um notwendige Daten zwischen den Aufrufen zur Verfügung zu stellen.
 In diesem Fall wird die Klasse \textit{ShmReadContext} benötigt.
 Dabei sei an dieser Stelle gesagt, dass für das Projekt im Prinzip nur \textit{TrivialSerializables} relevant waren, sodass diese Funktionalität nicht vollständig getestet ist und keine abschließende Aussage zu seiner Funktionalität gemacht werden kann.
 
@@ -383,7 +383,7 @@ Die letzte Abstraktionsebene stellt das \textit{BarSharedMemory} dar.
 Hierbei wird die \textit{SharedMemory} mit den benötigten Typen gekapselt.
 Relevant hierbei ist hauptsächlich, dass die Klassen \textit{UnitData} und \textit{Action}, welche die Daten für Einheiten und Aktionen abbilden, nicht direkt geschrieben werden.
 Stattdessen werden diese in \textit{std::optional} \cite{cppreference_optional} gekapselt.
-So kann bereits zur Erstellung des \textit{BarSharedMemory} Speicher für die eigenen Einheiten, eigenen Aktionen und generischen Einheiten allokiert werden, ohne bereits Daten schreiben zu müssen.
+So kann bereits zur Erstellung des \textit{BarSharedMemory} Speicher für die eigenen Einheiten, eigenen Aktionen und gegnerischen Einheiten allokiert werden, ohne bereits Daten schreiben zu müssen.
 
 Beim \textit{BarSharedMemory} handelt es sich um die einzige Klasse des gesamten Shared-Memory Moduls, welche über \textit{pybind} im Python-Package zur Verfügung gestellt wird.
-Dabei unterstützt \textit{pybind} die Verwendung von \textit{std::optional}, sodass auf der Python-Seite entweder \textbf{None} oder eine Instanz der erwarteten Klasse vorliegen.
+Dabei unterstützt \textit{pybind} die Verwendung von \textit{std::optional}, sodass auf der Python-Seite entweder \textbf{None} oder eine Instanz der erwarteten Klasse vorliegt.

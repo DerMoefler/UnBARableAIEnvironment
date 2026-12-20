@@ -5,7 +5,7 @@ Nach dem Training mit verschiedenen Ansätzen und Hyperparametern wurden die Erg
 \section{Parallelisierung}
 \label{sec:parallelisierungResults}
 
-In dem parallelisierten Training wird das Funktionsprinzip aus \cref{sec:parallelisierung} angewendet. Dabei wurde das in \cref{sec:szenarien} Trainingsszenario 20 gegen 23 verwendet. Die \ac{KI} ist dabei in einem dauerhaften Nachteil. In den folgenden Abbildungen sind die Trainingsergebnisse dargestellt. In \cref{fig:rewardPar} ist der Reward über die Episoden dargestellt, in \cref{fig:winratePar} die Siegesrate und in \cref{fig:entorpyPar} die Entropie. Alle Werte sind der berechnete gleitende Mittelwert über 50 Episoden. Bei den dargestellte Graphen handelt es sich um den besten erzielten Verlauf für dieses Training, da bei einem Einbruch des Rewards das Training von dem letzten Checkpoint erneut gestartet wurde.
+In dem parallelisierten Training wird das Funktionsprinzip aus \cref{sec:parallelisierung} angewendet. Dabei wurde ein 20 gegen 23 Trainingsszenario verwendet. Dabei treten 20 Pawns gegen 23 Pawns an, welche die schwächste Einheit im Spiel darstellt. Die \ac{KI} ist dabei in einem dauerhaften Nachteil. In den folgenden Abbildungen sind die Trainingsergebnisse dargestellt. In \cref{fig:rewardPar} ist der Reward über die Episoden dargestellt, in \cref{fig:winratePar} die Siegesrate und in \cref{fig:entorpyPar} die Entropie. Alle Werte sind der berechnete gleitende Mittelwert über 50 Episoden. Bei den dargestellten Graphen handelt es sich um den besten erzielten Verlauf für dieses Training, da bei einem Einbruch des Rewards das Training von dem letzten Checkpoint erneut gestartet wurde.
 Die verwendeten Hyperparameter sind in \cref{json:rewardConfig} dargestellt. Die Werte wurden durch mehrfaches Testen und Anpassen ermittelt, bis es zu einem stabilen Training kam. Es wurde darauf geachtet, dass kein Wert die anderen überschattet, sodass jeder Parameter einen Einfluss auf das Training nimmt.
 
 \begin{listing}
@@ -58,12 +58,12 @@ Es ist eindeutig zu erkennen, dass die Siegesrate und der Reward innerhalb der e
 
 Zwischen Reward und Entropie ist auch ein klarer Zusammenhang zu erkennen. Diese sinkt im Verlauf des Trainings, hat jedoch einen erneuten Höhepunkt bei circa 2300 Episoden, was in \cref{fig:entorpyPar} erkenntlich wird. An derselben Stelle ist ein deutlicher Einbruch von Reward und Siegesrate in \cref{fig:rewardPar} und \cref{fig:winratePar} erkennbar.
 
-Eine Fortführung des Trainings war nicht erfolgreich. Es wurden verschiedene Checkpoints zwischen Episode 3300 und 3500 verwendet, um einen neuen Trainingslauf zu starten, da die Siegesrate und der Reward in diesem Bereich steigend war.
+Eine Fortführung des Trainings war nicht erfolgreich. Es wurden verschiedene Checkpoints zwischen Episode 3300 und 3500 verwendet, um einen neuen Trainingslauf zu starten, da die Siegesrate und der Reward in diesem Bereich steigend waren.
 Jedoch ist bei mehreren Trainingsläufen der Reward und die Siegesrate wieder eingebrochen und weit unter die vorher erreichten Ergebnisse gefallen.
 
 \section{Curriculum Learning}
 \label{sec:curriculumResults}
-Beim Curriclum Training wurde ein Szenario von 10 \textbf{Stouts} gegen bis zu 200 \textbf{Pawns} trainiert. 
+Beim Curriculum-Training wurde ein Szenario von 10 \textbf{Stouts} gegen bis zu 200 \textbf{Pawns} trainiert. 
 Eine grobe Gegenüberstellung der beiden Einheiten kann der Tabelle \ref{tab:curriculum-units} entnommen werden.
 \begin{table}[H]
     \centering
@@ -92,7 +92,7 @@ Im Prinzip wurde mit 40 gegnerischen Einheiten gestartet, und bei einer Siegesra
 Es wurde mit insgesamt 5 Environments trainiert, sodass eine Episode 5 Spiele umfasst.
 Eine erzwungene Beförderung auf die nächste Stufe nach einer maximalen Anzahl von Spielen wurde nicht festgelegt.
 
-Abbildung \ref{fig:curriculum-results} stellt sowohl die Winrate mit dem Reward als auch die Action-Entropie mit dem pronzentualen Anteil der Angriffs-Actions an allen Actions dar.
+Abbildung \ref{fig:curriculum-results} stellt sowohl die Winrate mit dem Reward als auch die Action-Entropie mit dem prozentualen Anteil der Angriffs-Actions an allen Actions dar.
 \begin{figure}[H]
   \centering
   \begin{subfigure}{1\textwidth}
@@ -147,12 +147,12 @@ In den Replays zeigt sich insgesamt die Strategie, dass die \ac{KI}, welche auf 
 Diese Strategie wird relativ lange beibehalten, doch die \ac{KI} beginnt zum Ende des Trainings damit, sich nur noch in die Richtung der Ecke zu bewegen und sich nicht mehr vollständig zu verstecken.
 Am Ende des Trainings fährt die \ac{KI} einfach direkt in den Gegner rein und hat praktisch die gesamte Strategie verlernt.
 
-Möglicherweise ist die Strategie sich in der Ecke zu verbarrikadieren die Effizienteste.
+Möglicherweise ist die Strategie sich in der Ecke zu verbarrikadieren die effizienteste.
 Allerdings ist es ebenfalls möglich, dass dies nur für den genutzten Reward gilt bzw. die \ac{KI} nicht ausreichend für die Ansätze einer besseren Strategie belohnt wird.
 Es ist ungeklärt, ob die Strategie auch für das 10 gegen 105 Szenario funktionieren kann und die \ac{KI} diese nicht ausreichend verfeinert, oder ob dies die Grenze darstellt.
 Möglich ist ebenfalls, dass vor dem Einbruch des Trainings, in welchem die \ac{KI} beginnt die Strategie zu verlernen, eine andere Strategie erkundet wird, dies jedoch unzureichend durch den Reward unterstützt wird.
 Zur Beantwortung dieser Frage müsste an verschiedenen Punkten des Trainings mit anderen Reward Strukturen experimentiert werden.
-Darüber hinaus ist der aus Zeitgründen durch Vibecoding entstandene Code besser zu verstehen, um effizienter mit dem Curriclum-Learning arbeiten zu können.
+Darüber hinaus ist der aus Zeitgründen durch Vibecoding entstandene Code besser zu verstehen, um effizienter mit dem Curriculum Learning arbeiten zu können.
 
 \section{Self Play}
 \label{sec:selfPlayResults}

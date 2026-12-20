@@ -1,7 +1,7 @@
 \chapter{Einleitung}
 \label{chap:einleitung}
 
-Künstliche Intelligenz wird zunehmend dazu eingesetzt, Aufgaben zu lösen, bei denen nicht alle möglichen Situationen im Voraus bekannt sind. Besonders interessant ist dabei das Reinforcement Learning (\ac{RL}), bei dem ein Agent durch das Ausprobieren verschiedener Aktionen und die daraus entstehenden Rückmeldungen selbstständig lernen kann. Anstatt ihm eine feste Vorgehensweise vorzugeben, soll er eigenständig herausfinden, welche Entscheidungen zum gewünschten Ergebnis führen.
+Künstliche Intelligenz wird zunehmend dazu eingesetzt, Aufgaben zu lösen, bei denen nicht alle möglichen Situationen im Voraus bekannt sind. Besonders interessant ist dabei das \ac{RL}, bei dem ein Agent durch das Ausprobieren verschiedener Aktionen und die daraus entstehenden Rückmeldungen selbstständig lernen kann. Anstatt ihm eine feste Vorgehensweise vorzugeben, soll er eigenständig herausfinden, welche Entscheidungen zum gewünschten Ergebnis führen.
 
 Ein Anwendungsgebiet, in dem diese Fähigkeit interessant ist, sind Videospiele. Gerade Echtzeitstrategiespiele bieten eine Vielzahl möglicher Entscheidungen, da mehrere Einheiten gleichzeitig gesteuert werden müssen und sich die Spielsituation ständig verändert. In diesem Projekt wird untersucht, wie sich eine solche Aufgabe mit einer lernenden \ac{KI} umsetzen lässt. Als Grundlage dient das Echtzeitstrategiespiel \acl{BAR}.
 
@@ -21,7 +21,7 @@ Das Ziel des Projekts ist die Entwicklung einer \ac{KI}, die eigenständig Einhe
 
 Dafür muss eine geeignete Trainingsumgebung geschaffen werden, welche den aktuellen Spielzustand aus der Engine auslesen, für den Trainingsalgorithmus aufbereiten und die ausgewählten Aktionen wieder an das Spiel übermitteln kann. Die Kommunikation zwischen Spiel und Trainingsprozess muss dabei zuverlässig und schnell funktionieren.
 
-Für das Training wird Multi-Agent Proximal Policy Optimization (\ac{MAPPO}) eingesetzt. Dabei werden mehrere Agenten gleichzeitig trainiert, die jeweils die Steuerung einer eigenen Einheit übernehmen. Sie sollen lernen, ihre Aktionen so auszuwählen, dass sie gemeinsam das gegnerische Team besiegen.
+Für das Training wird \ac{MAPPO} eingesetzt. Dabei werden mehrere Agenten gleichzeitig trainiert, die jeweils die Steuerung einer eigenen Einheit übernehmen. Sie sollen lernen, ihre Aktionen so auszuwählen, dass sie gemeinsam das gegnerische Team besiegen.
 
 Neben der eigentlichen Trainingsimplementierung sollen verschiedene Lernprozesse untersucht werden. Dazu gehören die parallele Ausführung mehrerer Spielinstanzen um das Training zu beschleunigen, Curriculum Learning und Self Play. Anhand der Trainingsverläufe soll untersucht werden, wie sich diese Ansätze auf das Verhalten und die Leistung der Agenten auswirken.
 
@@ -33,7 +33,7 @@ Das Projekt umfasst damit sowohl die Entwicklung der technischen Grundlage als a
 
 Im Rahmen dieses Projekts wird bewusst nur ein Teil dieser Spielmechaniken betrachtet. Der Schwerpunkt liegt auf dem Micromanagement bereits vorhandener Einheiten. Die Agenten sollen lernen, ihre Einheiten über das Spielfeld zu bewegen und gegnerische Einheiten zu bekämpfen.
 
-Das Ressourcenmanagement und die Produktion neuer Einheiten werden nicht durch die entwickelte \ac{KI} übernommen. Stattdessen werden die Startszenarios einer Episode vor dem Spielstart festgelegt. Dadurch lassen sich verschiedene Kampfsituationen gezielt untersuchen und miteinander vergleichen.
+Das Ressourcenmanagement und die Produktion neuer Einheiten werden nicht durch die entwickelte \ac{KI} übernommen. Stattdessen werden die Startszenarien einer Episode vor dem Spielstart festgelegt. Dadurch lassen sich verschiedene Kampfsituationen gezielt untersuchen und miteinander vergleichen.
 
 Auch bei den möglichen Aktionen gibt es Einschränkungen. Die Agenten können sich in festgelegten Richtungen bewegen oder angreifen. Eine vollständige Steuerung sämtlicher Spielmechaniken ist nicht Bestandteil des Projekts.
 
