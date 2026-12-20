@@ -36,7 +36,7 @@
 6. Ergebnisse (Lukas)
    - 20v23 (Lukas)
    - Curriculum Learning (Ron)
-   - Self Play (Dorian)
+   - Self Play (Dorian) -
 7. Fazit
    - Reflexion
    - Ausblick

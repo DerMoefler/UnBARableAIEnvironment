@@ -61,17 +61,19 @@ Die Schleife des Environments ist in \cref{fig:envloop} abgebildet. Jede Environ
 \end{figure}
 
 \section{Integration in die Game Engine}
-Das Spiel \ac{BAR} wird berechnet von der Recoil Engine. Es wurden Änderungen am Code gemacht, damit die Engine genau das macht was vom Trainingsprozess vorgegeben wird. Im Folgenden wird erklärt welche Änderungen an der Recoil Engine und am Spiel \ac{BAR} vorgenommen wurden.
+Das Spiel \ac{BAR} wird von der Recoil Engine ausgeführt. Es wurden Änderungen am Code vorgenommen, damit die Engine die vom Trainingsprozess vorgegebenen Anweisungen ausführt. Im Folgenden wird erläutert, welche Änderungen an der Recoil Engine und am Spiel \ac{BAR} vorgenommen wurden.
 
-\subsection{Docker Build Image}
-Der C++ Code, welcher inhaltlich zur Trainingsumgebung gehört, steht in dem \enquote{cpp} Ordner des UnBARableAIEnvironments, siehe \cite{environment_cpp_code}. Es wird Conan als Paketmanager verwendet, um die verwendeten Bibliotheken und ihre jeweiligen Abhängigkeiten zu verwalten.
 
-Die Recoil Engine wird in einem Docker Container gebaut, muss aber auch auf Code aus dem \enquote{cpp} Ordner zugreifen. Damit die Recoil Engine den Code aus dem \enquote{cpp} Ordner verwenden kann, wurde ein neues Docker-Image erstellt. Die bisherigen Images basierten auf Ubuntu 18.04 mit einer veralteten glibc-Version und sind deshalb inkompatibel mit den verwendeten Bibliotheken aus dem \enquote{cpp} Ordner. Um die Kompatiabilität zu gewährleisten, basiert das neue Image auf Ubuntu 22.04. Außerdem wird in das neue Image ebenfalls Conan installiert, um den gleichen einfachen Build Prozess wie im \enquote{cpp} Ordner ausführen zu können.
+\subsection{Docker-Image für den Build-Prozess}
+Der C++-Code, der inhaltlich zur Trainingsumgebung gehört, befindet sich im Ordner \enquote{cpp} des UnBARableAIEnvironments, siehe \cite{environment_cpp_code}. Conan wird als Paketmanager verwendet, um die benötigten Bibliotheken und deren Abhängigkeiten zu verwalten.
 
-Der Befehl mit dem das Image erstellt werden kann ist unten in der README in \cite{recoil_engine_docker} beschrieben. Um den Docker Container dann zu erstellen und die Recoil Engine und den Code aus dem \enquote{cpp} Ordner dann im Container zu bauen, braucht es ebenfalls nur einen Befehl der in der README in \cite{unbarableai_environment} zu finden ist.
+Die Recoil Engine wird in einem Docker-Container gebaut, muss dabei jedoch auch auf den Code aus dem Ordner \enquote{cpp} zugreifen. Um dies zu ermöglichen, wurde ein neues Docker-Image erstellt. Die bisherigen Images basierten auf Ubuntu 18.04 mit einer veralteten glibc-Version und waren deshalb mit den verwendeten Bibliotheken aus dem Ordner \enquote{cpp} inkompatibel. Um die Kompatibilität zu gewährleisten, basiert das neue Image auf Ubuntu 22.04. Außerdem wird Conan im neuen Image installiert, um denselben Build-Prozess wie im Ordner \enquote{cpp} verwenden zu können.
 
-\subsection{bar-data Ordner}\label{sec:bardataordner}
-Im Trainingsprozess erwartet im Root Verzeichnis des eigenen Benutzers einen Ordner mit dem Namen \enquote{bar-data}. Dieser Ordner sollte den gesamten Lua Code des Spiels \ac{BAR} und die Map auf der das Spiel stattfindet beinhalten. Zu dem bestehenden \ac{BAR} Code \cite{barrepo}, muss noch ein Gadget hinzugefügt werden. Der Code des Gadget und wie es in den \ac{BAR} Code eingebunden wird, ist hier zu finden \cite{bar_data_gadgets_widgets}. Außerdem werden die Engine Logs, die von der Engine ausgegeben werden, in dem \enquote{bar-data} Ordner gespeichert.
+Der Befehl zum Erstellen des Images ist in der README unter \cite{recoil_engine_docker} beschrieben. Auch für das Erstellen des Docker-Containers sowie das Bauen der Recoil Engine und des Codes aus dem Ordner \enquote{cpp} ist nur ein Befehl erforderlich, der in der README unter \cite{unbarableai_environment} zu finden ist.
+
+
+\subsection{bar-data-Ordner}\label{sec:bardataordner}
+Der Trainingsprozess erwartet im Home-Verzeichnis des jeweiligen Benutzers einen Ordner mit dem Namen \enquote{bar-data}. Dieser Ordner muss den gesamten Lua-Code des Spiels \ac{BAR} sowie die Map, auf der das Spiel stattfindet, enthalten. Dem bestehenden \ac{BAR}-Code \cite{barrepo} muss zusätzlich ein Gadget hinzugefügt werden. Der Code des Gadgets und die Anleitung zu dessen Einbindung in den \ac{BAR}-Code sind unter \cite{bar_data_gadgets_widgets} zu finden. Außerdem werden die von der Engine erzeugten Logdateien im Ordner \enquote{bar-data} gespeichert.
 
 \subsection{Start der Engine}
 Der Benutzer startet ein Training, indem er den Python Trainingsprozess startet. Der Trainingsprozess muss dann den Engine-Prozess starten. Dies erfolgt über die Klasse EngineSession (vgl. \texttt{engine\_session.py} aus \cite{environment_code}), in der zuerst ein Startscript basierend auf der angegebenen Trainingskonfiguration erstellt wird. 

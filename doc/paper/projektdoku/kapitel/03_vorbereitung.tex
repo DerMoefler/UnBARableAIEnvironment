@@ -1,8 +1,8 @@
 \chapter{Vorbereitung}\label{chap:vorbereitung}
-In diesem Kapitel werden theoretische und praktische Grundlagen erklärt, die für die Entwicklung einer Videospiel \ac{KI} nötig sind. Zuerst werden Grundlagen verschiedener \ac{ML}-Methoden erläutert. Im Anschluss werden verschiedene \ac{RL} Algorithmen und die Möglichkeit einer Bilderkennung anhand des Spiels Vier Gewinnt betrachtet. Abschließend werden verschiedene Spiele vorgestellt, die für die Entwicklung einer \ac{KI} infrage kommen. Auf Grundlage dieser Betrachtung erfolgt dann die Auswahl des Spiels, welches im weiteren Projektverlauf als Entwicklungsumgebung benutzt wird.
+In diesem Kapitel werden theoretische und praktische Grundlagen erklärt, die für die Entwicklung einer Videospiel-\ac{KI} nötig sind. Zuerst werden Grundlagen verschiedener \ac{ML}-Methoden erläutert. Im Anschluss werden verschiedene \ac{RL}-Algorithmen und die Möglichkeit einer Bilderkennung anhand des Spiels Vier gewinnt betrachtet. Abschließend werden verschiedene Spiele vorgestellt, die für die Entwicklung einer \ac{KI} infrage kommen. Auf Grundlage dieser Betrachtung erfolgt dann die Auswahl des Spiels, welches im weiteren Projektverlauf als Entwicklungsumgebung benutzt wird.
 
 \section{Grundlagen}\label{sec:grundlagen}
-Im Folgenden werden die theoretischen Grundlagen von \ac{RL} und anderen \ac{ML}-Arten erklärt. Diese \ac{ML} Algorithmen trainieren ein \ac{NN} welches in dieser Arbeit nicht genauer erläutert wird.
+Im Folgenden werden die theoretischen Grundlagen von \ac{RL} und anderen \ac{ML}-Arten erklärt. Diese \ac{ML}-Algorithmen trainieren ein \ac{NN}, welches in dieser Arbeit nicht genauer erläutert wird.
 \subsection{\acl{RL}}\label{sec:reinforcement-learning}
 \acl{RL} ist ein Konzept des maschinellen Lernens. Dieser umfasst mehrere Einzelteile, darunter den Agenten, welcher die Entscheidungen trifft, seine Umgebung, die beobachtet wird und die äußere Vorgabe, die einen gewünschten Zustand vorgibt und den aktuellen Zustand bewertet.
 Der Agent ist ein autonomes System, welcher Entscheidungen trifft, die seine Umgebung beeinflussen. Dabei werden die Entscheidungen ohne Beeinflussung eines externen Benutzers getroffen. Der Agent kann verschiedene Formen haben, wie eine Tabelle oder ein neuronales Netz (siehe \cref{sec:deeq-q-network}). Der Agent ist der Teil, welcher die Entscheidungen berechnet.
@@ -16,13 +16,13 @@ Das Hauptziel des Agenten besteht darin, dass der kumulierte Reward über ein Tr
 \subsection{Arten von \acl{ML}}\label{sec:arten-von-machine-learning}
 
 \subsubsection{Überwachtes Lernen}\label{sec:ueberwachtes-lernen}
-Beim überwachten \ac{ML} wird das \ac{NN} anhand von gelabelten Trainingsdaten trainiert. Dabei ist jeder Eingabe einer bekannten und korrekten Ausgabe zugeordnet, die als Label bezeichnet wird. Ziel des Trainings ist es das \ac{NN} so zu verändern, dass es Zusammenhänge zwischen den Eingabedaten und den zugehörigen Ausgaben erkennen kann, um anschließend auch bei unbekannten Eingabedaten korrekte hervorsagen treffen zu können. \cite{goodfellow2016deep}
+Beim überwachten \ac{ML} wird das \ac{NN} anhand von gelabelten Trainingsdaten trainiert. Dabei ist jeder Eingabe eine bekannte und korrekte Ausgabe zugeordnet, die als Label bezeichnet wird. Ziel des Trainings ist es, das \ac{NN} so zu verändern, dass es Zusammenhänge zwischen den Eingabedaten und den zugehörigen Ausgaben erkennen kann, um anschließend auch bei unbekannten Eingabedaten korrekte Vorhersagen treffen zu können. \cite{goodfellow2016deep}
 
 \subsubsection{Unüberwachtes Lernen}\label{sec:unueberwachtes-lernen}
-Im Gegensatz zu überwachten \ac{ML} wird das \ac{NN} beim unüberwachtem \ac{ML} anhand von ungelabelten Trainingsdaten trainiert. Die Eingabedaten haben also keine zugeordneten korrekten Ausgaben, auf die das \ac{NN} trainiert werden soll. Das \ac{NN} soll eher lernen Zusammenhänge oder Muster zwischen den Eingabedaten zu erkennen, um sie dann gruppieren zu können (Clustering) oder komplexe Daten auf relevante Merkmale reduzieren zu können. \cite{goodfellow2016deep}
+Im Gegensatz zum überwachten \ac{ML} wird das \ac{NN} beim unüberwachten \ac{ML} anhand von ungelabelten Trainingsdaten trainiert. Den Eingabedaten sind also keine bekannten korrekten Ausgaben zugeordnet, auf die das \ac{NN} trainiert werden soll. Das \ac{NN} soll stattdessen lernen, Zusammenhänge oder Muster in den Eingabedaten zu erkennen, um diese anschließend gruppieren zu können (Clustering) oder komplexe Daten auf relevante Merkmale zu reduzieren. \cite{goodfellow2016deep}
 
-\subsubsection{Halb-überwachtes maschinelles Lernen}\label{sec:halb-ueberwachtes-lernen}
-Halb überwachtes \ac{ML} steht zwischen überwachtem und unüberwachtem \ac{ML}. Bei diesem \ac{ML} Training werden wenige gelabelte und viele ungelabelte Daten verwendet. Am Anfang des Trainings wird das \ac{NN} anhand von den wenigen gelabelten Daten trainiert. Daraufhin bekommt das \ac{NN} alle oder ein Teil der ungelabelten Daten als Eingabe und vergibt pseudo Label. Die pseudo Label bestehen aus einem Label und einer Wahrscheinlichkeit (confidence), die aussagt wie sicher sich das \ac{ML}-Modell ist, dass dieses Label richtig ist. Pseudo Label mit einer niedrigen confidence sollten vom Entwickler nochmal überprüft werden. Im Anschluss kann das \ac{NN} mit den nun neu gelabelten Daten trainiert werden. \cite{sohn2020fixmatch}
+\subsubsection{Halbüberwachtes maschinelles Lernen}\label{sec:halb-ueberwachtes-lernen}
+Halbüberwachtes \ac{ML} steht zwischen überwachtem und unüberwachtem \ac{ML}. Bei diesem \ac{ML}-Training werden wenige gelabelte und viele ungelabelte Daten verwendet. Zu Beginn des Trainings wird das \ac{NN} anhand der wenigen gelabelten Daten trainiert. Anschließend erhält das \ac{NN} alle oder einen Teil der ungelabelten Daten als Eingabe und vergibt Pseudo-Labels. Diese bestehen aus einem vorhergesagten Label und einem Konfidenzwert (Confidence), der angibt, wie sicher sich das \ac{ML}-Modell bei der Vorhersage ist. Pseudo-Labels mit einem niedrigen Konfidenzwert können von der weiteren Verwendung im Training ausgeschlossen werden. Im Anschluss kann das \ac{NN} mit den nun zusätzlich gelabelten Daten weitertrainiert werden. \cite{sohn2020fixmatch}
 
 
 \section{4 Gewinnt}\label{sec:4-gewinnt}
@@ -103,74 +103,43 @@ Abschließend lässt sich herausstellen, dass \ac{MCTS} seine Anwendung für das
 Darüber hinaus kann es mit der Erweiterung um ein neuronales Netz wie z.B. bei AlphaGo verwendet werden, um eine \ac{KI} zu entwickeln, welche besser als professionelle Spieler abschneidet.
 
 \subsection{Bilderkennung}\label{sec:bilderkennung}
-Eine große Herausforderung des Projektes ist es die Daten aus dem jeweiligen Spiel zu unserem \ac{ML}-Modell zu bekommen. In vielen Spielen gibt es kein offenes \ac{API} mit dem Daten direkt aus dem Spiel gelesen werden können. Bei diesen Spielen ist die alternative eine Erkennung des \ac{GUI} des Spiels. Das \ac{GUI} enthält alle relevanten Informationen die ein Spieler benötigt. 
+Eine große Herausforderung des Projektes besteht darin, die Daten aus dem jeweiligen Spiel an unser \ac{ML}-Modell zu übergeben. In vielen Spielen gibt es keine offene \ac{API}, über die Daten direkt aus dem Spiel ausgelesen werden können. Bei diesen Spielen besteht eine Alternative darin, Informationen aus dem \ac{GUI} des Spiels zu erkennen. Das \ac{GUI} enthält die für den Spieler relevanten Informationen.
 
-Um die Informationen aus dem \ac{GUI} auszulesen gibt es mehrere Möglichkeiten, wie zum Beispiel eine Optical Character Recognition (OCR) in Kombination mit einem Object detection Modell und einem Large Language Model (LLM) wie in \cite{ettifouri2024visual}. Auch einfache pixelfarberkennung mithilfe von OpenCV kann verwendet werden. Im Folgenden haben wir uns nur mit der Object detection auseinandergesetzt, da es vielseitig eingesetzt werden kann (z.B. zum Erkennen von Spielfiguren auf einem Feld).
+Um die Informationen aus dem \ac{GUI} auszulesen, gibt es mehrere Möglichkeiten, beispielsweise die Kombination von Optical Character Recognition (OCR), einem Objekterkennungsmodell und einem Large Language Model (LLM), wie in \cite{ettifouri2024visual} beschrieben. Auch eine einfache Pixelfarberkennung mithilfe von OpenCV kann verwendet werden. Im Folgenden wird ausschließlich die Objekterkennung betrachtet, da sie vielseitig eingesetzt werden kann, beispielsweise zum Erkennen von Spielfiguren auf einem Spielfeld.
 
-Eine Objekterkennung lokalisiert und klassifiziert automatisch alle Objekte auf einem Bild. Dafür wird ein \ac{CNN} verwendet, bei dem Filter mehrere benachbarte Pixel gleichzeitig betrachten und auf bestimmte Muster reagieren. So können die ersten Schichten des \ac{CNN} beispielsweise Linien oder Kanten erkennen, während mittlere Schichten komplexere Formen oder einzelne Objektteile erfassen. Die tieferen Schichten erkennen zunehmend abstrakte Merkmale, die schließlich zur Klassifizierung ganzer Objekte verwendet werden \cite{zeiler2014visualizing}. Für das Training wird im Normalfall überwachtes-\ac{ML} benutzt (vgl. \cref{sec:ueberwachtes-lernen}). Die Label beschreiben durch eine Bounding-Box wo sich das Objekt im Bild befindet und über einen Integer zu welcher Klasse das Objekt gehört. Mit einem YOLO (You Only Look Once) Objekt Erkennungsmodell müssen nur die tieferen Schichten des \ac{CNN} neu trainiert werden, da die ersten Schichten bereits vortrainiert sind \cite{ultralytics_transfer_learning}.
+Eine Objekterkennung lokalisiert und klassifiziert automatisch Objekte in einem Bild. Dafür kann ein \ac{CNN} verwendet werden, bei dem Filter mehrere benachbarte Pixel gleichzeitig betrachten und auf bestimmte Muster reagieren. So können die ersten Schichten des \ac{CNN} beispielsweise Linien oder Kanten erkennen, während mittlere Schichten komplexere Formen oder einzelne Objektteile erfassen. Die tieferen Schichten erkennen zunehmend abstrakte Merkmale, die schließlich zur Klassifizierung ganzer Objekte verwendet werden \cite{zeiler2014visualizing}. Für das Training wird im Normalfall überwachtes \ac{ML} verwendet (vgl. \cref{sec:ueberwachtes-lernen}). Die Labels beschreiben mithilfe einer Bounding-Box, wo sich das Objekt im Bild befindet, und geben über einen Integer-Wert an, zu welcher Klasse das Objekt gehört. Bei einem vortrainierten YOLO-Modell (You Only Look Once) können im Rahmen des Transfer Learnings die bereits erlernten Merkmale weiterverwendet werden, sodass nicht alle Schichten vollständig neu trainiert werden müssen \cite{ultralytics_transfer_learning}.
 
-Die Objekt Erkennung soll ebenfalls in dem Spiel Vier Gewinnt getestet werden. Es sollen die Positionen der gelben/ roten Spielsteine erkannt werden, um dann das Spielfeld als kompakte Eingabe an die \ac{ML}-Modelle zu übergeben. Um die Bilder zu labeln, wurden zuerst Screenshots von unterschiedlichen Spielsituationen des Spiels gemacht. Danach wurden die Bilder mithilfe von Roboflow gelabelt (vlg. \cref{fig:roboflow}). Roboflow bietet die Möglichkeit, Bounding-Boxes per \ac{GUI} zu zeichnen und auch automatisiert zeichnen zu lassen. Dabei wurde, wie beim Halb-überwachtem \ac{ML} (vgl. \cref{sec:halb-ueberwachtes-lernen}), ein Objekt Detektionsmodell auf Grundlage von 10 gelabelten Bildern trainiert. Die restlichen 100 Bilder wurden von diesem Objekt Detektionsmodell vorgelabelt und danach vom Entwickler überprüft.
+Die Objekterkennung soll ebenfalls im Spiel Vier gewinnt getestet werden. Dabei sollen die Positionen der roten und schwarzen Spielsteine erkannt werden, um anschließend das Spielfeld als kompakte Eingabe an die \ac{ML}-Modelle zu übergeben. Um die Bilder zu labeln, wurden zunächst Screenshots unterschiedlicher Spielsituationen aufgenommen. Anschließend wurden die Bilder mithilfe von Roboflow gelabelt (vgl. \cref{fig:roboflow}). Roboflow bietet die Möglichkeit, Bounding-Boxes über eine grafische Benutzeroberfläche sowohl manuell als auch automatisiert zu erstellen. Dabei wurde, ähnlich wie beim halbüberwachten \ac{ML} (vgl. \cref{sec:halb-ueberwachtes-lernen}), zunächst ein Objekterkennungsmodell anhand von 10 gelabelten Bildern trainiert. Die restlichen 100 Bilder wurden von diesem Modell vorgelabelt und anschließend manuell überprüft.
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.7\textwidth]{Roboflow.png}
-  \caption[Roboflow Oberfläche]{Benutzeroberfläche von Roboflow zum labeln der Screenshots \cite{roboflow}}
+  \caption[Roboflow-Oberfläche]{Benutzeroberfläche von Roboflow zum Labeln der Screenshots \cite{roboflow}}
   \label{fig:roboflow}
 \end{figure}
 
-Für das Training wurde dann ein vortrainiertes YOLO11 Nano Modell verwendet und die Python library Ultralytics mit der sich YOLO Modelle einfach laden und weitertrainieren lassen. Die finale Validierungsausgabe des Trainings sieht man hier:
+Für das Training wurde ein vortrainiertes YOLO11-Nano-Modell verwendet. Hierfür kam die Python-Bibliothek Ultralytics zum Einsatz, mit der sich YOLO-Modelle laden und weitertrainieren lassen. Die finale Validierungsausgabe des Trainings ist in \cref{lst:trainingobjectdetect} dargestellt.
 
-\begin{lstlisting}[caption={Training finale Terminal Ausgabe}, label={lst:trainingobjectdetect}]
-Ultralytics 8.4.11  Python-3.11.14 torch-2.10.0+cpu CPU (12th Gen Intel Core i7-12700H)
+\begin{lstlisting}[caption={Finale Terminalausgabe der Validierung des Objekterkennungsmodells}, label={lst:trainingobjectdetect}]
+Ultralytics 8.4.11 Python-3.11.14 torch-2.10.0+cpu CPU (12th Gen Intel Core i7-12700H)
 YOLO11n summary (fused): 101 layers, 2,582,542 parameters, 0 gradients, 6.3 GFLOPs
-Class  Images  Instances  Box(P  R  mAP50  mAP50-95): 100%  1/1 1.4s/it 1.4s
-  all  10      270        0.998  1  0.995  0.874
-black  10      133        0.998  1  0.995  0.787
-  red  10      137        0.998  1  0.995  0.961
+Class Images Instances Box(P R mAP50 mAP50-95): 100% 1/1 1.4s/it 1.4s
+  all 10 270 0.998 1 0.995 0.874
+black 10 133 0.998 1 0.995 0.787
+  red 10 137 0.998 1 0.995 0.961
 Speed: 1.0ms preprocess, 118.9ms inference, 0.0ms loss, 8.4ms postprocess per image
 \end{lstlisting}
 
-Die Hauptkennwerte sind die Precision (vgl. \enquote{P} in \cref{lst:trainingobjectdetect}), die angibt wieviele der erkannten Objekte tatsächlich richtig sind und der Recall (vgl. \enquote{R} in \cref{lst:trainingobjectdetect}), der aussagt wieviele der tatsächlich vorhandenen Objekte auch erkannt wurden. Man sieht dass die Objekterkennung sehr gut abgeschnitten hat und alle tatsächlich vorhandenen Objekte erkannt wurden. 
+Die wichtigsten Kennwerte sind die Precision (vgl. \enquote{P} in \cref{lst:trainingobjectdetect}), die angibt, welcher Anteil der erkannten Objekte tatsächlich korrekt erkannt wurde, und der Recall (vgl. \enquote{R} in \cref{lst:trainingobjectdetect}), der beschreibt, welcher Anteil der tatsächlich vorhandenen Objekte erkannt wurde. Die Validierung zeigt mit einer Precision von 0,998 und einem Recall von 1,0 sehr gute Ergebnisse. Auf dem verwendeten Validierungsdatensatz wurden somit alle vorhandenen Objekte erkannt.
 
-Durch die Postionen der Bounding Boxes und der Klassen der Objekte, kann aus der Ausgabe des Objekt Detektionsmodells leicht eine Observation für die \ac{ML}-Modelle generiert werden. Zum Beispiel wird der Spielzustand in \cref{fig:objectdetect} in die Observation in \cref{lst:observation} umgewandelt. Dabei gilt: [0, 0] = Leeres Feld; [1, 0] = Roter Stein; [0, 1] = Schwarzer Stein. Die Action Mask zeigt die Spalten an in die noch ein Stein gespielt werden kann.
+Anhand der Positionen der Bounding-Boxes und der Klassen der erkannten Objekte kann aus der Ausgabe des Objekterkennungsmodells eine Observation für die \ac{ML}-Modelle generiert werden. Beispielsweise wird der Spielzustand in \cref{fig:objectdetect} in die Observation aus \cref{lst:observation} umgewandelt. Dabei gilt: [0, 0] = leeres Feld; [1, 0] = roter Stein; [0, 1] = schwarzer Stein. Die Action-Mask zeigt an, in welche Spalten noch ein Stein gespielt werden kann.
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.7\textwidth]{AusgabeObjectDetect.png}
-  \caption[Ausgabe der Objekt Erkennung]{Ausgabe der Objekt Erkennung des Vier Gewinnt Zustandes}
+  \caption[Ausgabe der Objekterkennung]{Ausgabe der Objekterkennung des Vier-gewinnt-Spielzustands}
   \label{fig:objectdetect}
 \end{figure}
-
-\begin{lstlisting}[language=Python, caption={Observation Ausgabe zum Spielzustand in \cref{fig:objectdetect}}, label={lst:observation}]
-observation = {
-    "observation": np.array([
-        # Zeile 0 (oben)
-        [[0,0], [0,1], [0,0], [0,0], [1,0], [0,0], [0,0]],
-
-        # Zeile 1
-        [[0,0], [0,1], [0,1], [0,0], [1,0], [1,0], [0,0]],
-
-        # Zeile 2
-        [[0,1], [1,0], [1,0], [0,0], [1,0], [0,1], [0,0]],
-
-        # Zeile 3
-        [[1,0], [0,1], [0,1], [0,0], [1,0], [1,0], [0,0]],
-
-        # Zeile 4
-        [[0,1], [0,1], [0,1], [1,0], [0,1], [1,0], [0,0]],
-
-        # Zeile 5 (unten)
-        [[0,1], [0,1], [1,0], [1,0], [1,0], [0,1], [1,0]]
-    ], dtype=np.int8),
-
-    "action_mask": np.array(
-        [1, 0, 1, 1, 0, 1, 1],
-        dtype=np.int8
-    )
-}
-\end{lstlisting}
-
-Im weiteren Verlauf des Projektes ist das Auslesen des \ac{GUI}, trotz des erfolgreichen Tests nicht mehr zum Einsatz gekommen, da sich für ein Spiel entschieden wurde, welches eine offene \ac{API} hat.
 
 \section{Wahl des Spiels}\label{sec:wahl-des-spiels}
 Bei der Definition des Projekts muss zunächst ein geeignetes Spiel ausgewählt werden. Dabei sollte das Spiel genügend Entscheidungsmöglichkeiten bieten, um verschiedene \ac{RL}-Algorithmen fordernd darauf anwenden zu können. Außerdem muss es möglich sein, den aktuellen Spielzustand auszulesen und die Aktionen der \ac{KI} an das Spiel zu übermitteln. Eine vorhandene Schnittstelle oder die Möglichkeit, das Spiel selbst anzupassen, erleichtert die technische Umsetzung.
