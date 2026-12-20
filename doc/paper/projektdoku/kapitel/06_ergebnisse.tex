@@ -63,7 +63,96 @@ Jedoch ist bei mehreren Trainingsläufen der Reward und die Siegesrate wieder ei
 
 \section{Curriculum Learning}
 \label{sec:curriculumResults}
-Ron
+Beim Curriclum Training wurde ein Szenario von 10 \textbf{Stouts} gegen bis zu 200 \textbf{Pawns} trainiert. 
+Eine grobe Gegenüberstellung der beiden Einheiten kann der Tabelle \ref{tab:curriculum-units} entnommen werden.
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabularx}{\textwidth}{l >{\RaggedRight\arraybackslash}X >{\RaggedRight\arraybackslash}X}
+        \toprule
+        \textbf{Eigenschaft} & \textbf{Stout (\texttt{armstump})} & \textbf{Pawn (\texttt{armpw})} \\
+        \midrule
+        Typ / Rolle & T1 Medium Assault Tank (Fahrzeug) & T1 Fast Infantry Bot (Infanterie) \\
+        Flächenschaden (AOE) & 48 (\textit{Medium}, echter Splash-Schaden) & 8 (\textit{Tiny}, praktisch Einzelziel) \\
+        Waffe & Plasma Cannon (97 Alpha, 1,20\,s Reload) & Plasma Repeater (3$\times$9 Salve, 0,30\,s Reload) \\
+        DPS & 81 & 90 \\
+        Reichweite & 350 & 180 \\
+        Trefferpunkte (HP) & 1.800 & 370 \\
+        Geschwindigkeit & 75 & 87 \\
+        \bottomrule
+    \end{tabularx}
+    \caption{Vergleich der im Curriculum-Training verwendeten Einheiten ~\cite{bar_armstump, bar_armpw}.}
+    \label{tab:curriculum-units}
+\end{table}
+\textbf{Stouts} haben insgesamt eine höhere Reichweite und mehr Trefferpunkte als \textbf{Pawns}, sind dafür aber etwas langsamer.
+Für das Training hauptsächlich relevant ist, dass \textbf{Pawns} quasi nur einem Ziel gleichzeitig Schaden machen können, während die Waffe von \textbf{Stouts} Flächenschaden verursacht, sodass mehreren \textbf{Pawns} gleichzeitig Schaden hinzugefügt werden kann.
+
+Die vollständige Konfiguration für das Curriculum-Training kann dem Listing \ref{json:curriculum-config} im Anhang \ref{app:curriculum-training} entnommen werden.
+Im Prinzip wurde mit 40 gegnerischen Einheiten gestartet, und bei einer Siegesrate von $80\%$ im Fenster von 50 Spielen die Anzahl gegnerischer Einheiten um 5 erhöht.
+Es wurde mit insgesamt 5 Environments trainiert, sodass eine Episode 5 Spiele umfasst.
+Eine erzwungene Beförderung auf die nächste Stufe nach einer maximalen Anzahl von Spielen wurde nicht festgelegt.
+
+Abbildung \ref{fig:curriculum-results} stellt sowohl die Winrate mit dem Reward als auch die Action-Entropie mit dem pronzentualen Anteil der Angriffs-Actions an allen Actions dar.
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{1\textwidth}
+    \includegraphics[width=\linewidth]{curriculum_winrate_reward.png}
+    \caption{Winrate und Reward}
+    \label{fig:curriclum-winrate}
+  \end{subfigure}
+  \vfill
+  \begin{subfigure}{1\textwidth}
+    \includegraphics[width=\linewidth]{curriculum_action_entropy_attack.png}
+    \caption{Action-Entropie und Angriffsanteil}
+    \label{fig:curriculum-reward}
+  \end{subfigure}
+  \caption{Trainingsergebnisse des Curriculum-Trainings}
+  \label{fig:curriculum-results}
+\end{figure}
+
+Grundsätzlich wurde länger als die dargestellten 600 Episoden trainiert, allerdings konnte die \ac{KI} die Stufe gegen 105 \textbf{Pawns} nicht bewältigen, bis das Training um Episode 1300 herum anfing einzubrechen und die Winrate schließlich $0\%$ erreichte.
+Es ist eine direkte Korrelation zwischen dem Reward und der Winrate ersichtlich.
+Zu Beginn ist ein rasanter Anstieg von einer $20\%$-igen Winrate bis auf die geforderten $80\%$ zu erkennen. Die folgenden Stufen können bis 10 gegen 90 relativ schnell bewältigt werden.
+Besonders die Stufen 10 gegen 90 und 10 gegen 100 brauchen jedoch relativ lange.
+Wie bereits gesagt, kann die letzte Stufe nicht bewältigt wird und führt auf Dauer zu einem Einbruch des Trainings.
+
+Die Action-Entropie beginnt ca. beim Maximalwert von $\ln{6}\approx 1.79$ und sinkt kontinuierlich ca. bis zum 10 gegen 100 Szenario.
+Ab dann bleibt sie relativ konstant und stabil.
+Der Anteil der Angriffsaktionen nimmt zu Beginn recht kontinuierlich bis zur Stufe 10 gegen 90 zu.
+In diesem Fenster ist nun eine relativ direkte Korrelation zwischen der Winrate und dem Angriffsanteil ersichtlich.
+Ungefähr nach der Hälfte der Episoden in diesem Fenster zeigt sich ein lokales Maximum in der Winrate, welches mit dem steigenden und fallenden Angriffsanteil in diesem Bereich korreliert. Die folgenden Stufen werden ebenfalls mit einem steigenden Angriffsanteil erreicht.
+
+Abbildung \ref{fig:curriculum-results-full} zeigt die gesamten trainierten 1620 Episoden.
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{1\textwidth}
+    \includegraphics[width=\linewidth]{curriculum_winrate_reward_full.png}
+    \caption{Winrate und Reward}
+    \label{fig:curriclum-winrate-full}
+  \end{subfigure}
+  \vfill
+  \begin{subfigure}{1\textwidth}
+    \includegraphics[width=\linewidth]{curriculum_action_entropy_attack_full.png}
+    \caption{Action-Entropie und Angriffsanteil}
+    \label{fig:curriculum-reward-full}
+  \end{subfigure}
+  \caption{Vollständige Trainingsergebnisse des Curriculum-Trainings}
+  \label{fig:curriculum-results-full}
+\end{figure}
+Hier zeigt sich, dass das globale Maximum des Angriffsanteils um Episode 1000 erreicht wird.
+Diese korreliert mit einem Peak in der Winrate während dieser Stufe.
+Hier zeigt sich darüber hinaus auch, dass beim Einbruch des Trainings die Action-Entropie steigt bis sie auf ein Minimum fällt.
+
+In den Replays zeigt sich insgesamt die Strategie, dass die \ac{KI}, welche auf der linken Seite startet, an den linken Rand fährt und sich anschließend in der unteren linken Ecke der Karte verbarrikadiert.
+Diese Strategie wird relativ lange beibehalten, doch die \ac{KI} beginnt zum Ende des Trainings damit, sich nur noch in die Richtung der Ecke zu bewegen und sich nicht mehr vollständig zu verstecken.
+Am Ende des Trainings fährt die \ac{KI} einfach direkt in den Gegner rein und hat praktisch die gesamte Strategie verlernt.
+
+Möglicherweise ist die Strategie sich in der Ecke zu verbarrikadieren die Effizienteste.
+Allerdings ist es ebenfalls möglich, dass dies nur für den genutzten Reward gilt bzw. die \ac{KI} nicht ausreichend für die Ansätze einer besseren Strategie belohnt wird.
+Es ist ungeklärt, ob die Strategie auch für das 10 gegen 105 Szenario funktionieren kann und die \ac{KI} diese nicht ausreichend verfeinert, oder ob dies die Grenze darstellt.
+Möglich ist ebenfalls, dass vor dem Einbruch des Trainings, in welchem die \ac{KI} beginnt die Strategie zu verlernen, eine andere Strategie erkundet wird, dies jedoch unzureichend durch den Reward unterstützt wird.
+Zur Beantwortung dieser Frage müsste an verschiedenen Punkten des Trainings mit anderen Reward Strukturen experimentiert werden.
+Darüber hinaus ist der aus Zeitgründen durch Vibecoding entstandene Code besser zu verstehen, um effizienter mit dem Curriclum-Learning arbeiten zu können.
 
 \section{Self Play}
 \label{sec:selfPlayResults}

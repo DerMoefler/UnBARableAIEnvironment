@@ -2,5 +2,133 @@
 \chapter{Anhang}
 \label{chap:anhang}
 
-\section{Datenblätter}
-Zusätzliche Unterlagen.
+\section{Curriculum-Training Konfiguration}\label{app:curriculum-training}
+\begin{minted}[frame=single,
+               framesep=3mm,
+               linenos=true,
+               xleftmargin=21pt,
+               tabsize=4]{js}  
+{
+    "device"                : "auto",
+    "model_name"            : "r_mappo_latest.pt",
+
+    "action_dimension"      : 6,
+    "self_play"             : false,
+
+    "reward": {
+        "normalize_by_team_size": true,
+        "damage_enemy_coef": 1.0,
+        "enemy_kill": 0.5,
+        "damage_own_coef": 0.5,
+        "own_death": 0.25,
+        "win": 2.0,
+        "loss": 2.0,
+        "time_penalty": 0.0001,
+        "clip_min": -5.0,
+        "clip_max": 5.0
+    },
+
+    "training": {
+        "episodes_per_update"   : 2,
+        "ppo_epoch"             : 5,
+        "continue_training"     : true,
+        "buffer_size"           : 10000,
+        "mini_batch"            : 8,
+        "episodes"              : 4000,
+        "number_of_environments": 5,
+        "number_of_engines"     : 5,
+        "save_every_x_episode"  : 50,
+        "maximum_steps"         : 4000,
+        "mappo": {
+            "actor_lr": 5e-5,
+            "critic_lr": 1e-4,
+            "gamma": 0.99,
+            "gae_lambda": 0.95
+        },
+        "environment_id"        : 30
+    },
+
+    "curriculum": {
+        "enabled": true,
+        "window_games": 50,
+        "promote_win_rate": 0.8,
+        "max_games_per_stage": null,
+        "start_stage": 0,
+        "stages": [
+            {"enemy": {"armpw": 40}},
+            {"enemy": {"armpw": 45}},
+            {"enemy": {"armpw": 50}},
+            {"enemy": {"armpw": 55}},
+            {"enemy": {"armpw": 60}},
+            {"enemy": {"armpw": 65}},
+            {"enemy": {"armpw": 70}},
+            {"enemy": {"armpw": 75}},
+            {"enemy": {"armpw": 80}},
+            {"enemy": {"armpw": 85}},
+            {"enemy": {"armpw": 90}},
+            {"enemy": {"armpw": 95}},
+            {"enemy": {"armpw": 100}},
+            {"enemy": {"armpw": 105}},
+            {"enemy": {"armpw": 110}},
+            {"enemy": {"armpw": 115}},
+            {"enemy": {"armpw": 120}},
+            {"enemy": {"armpw": 125}},
+            {"enemy": {"armpw": 130}},
+            {"enemy": {"armpw": 135}},
+            {"enemy": {"armpw": 140}},
+            {"enemy": {"armpw": 145}},
+            {"enemy": {"armpw": 150}},
+            {"enemy": {"armpw": 155}},
+            {"enemy": {"armpw": 160}},
+            {"enemy": {"armpw": 165}},
+            {"enemy": {"armpw": 170}},
+            {"enemy": {"armpw": 175}},
+            {"enemy": {"armpw": 180}},
+            {"enemy": {"armpw": 185}},
+            {"enemy": {"armpw": 190}},
+            {"enemy": {"armpw": 195}}
+        ]
+    },
+
+    "adapter": {
+        "position_scale"        : 1000.0,
+        "health_scale"          : 1000.0,
+        "unit_def_ids"          : []
+    },
+
+    "engine": {
+        "spawn_spacing": 40,
+
+        "human_player" : {
+            "name"              : "LukasOskar"
+        },
+
+        "units": {
+            "own": {
+                "armstump": 10
+            },
+            "enemy": {
+                "armpw": 200
+            }
+        },
+
+        "ai_options": {
+            "update_interval_frames": 15,
+            "move_step_size": 150.0,
+            "first_update_frame": 2
+        }
+    },
+
+    "logging": {
+        "level": "INFO",
+        "modules": {
+            "src.environment.bar_environment": "ERROR",
+            "src.environment.unit_data_memory": "INFO",
+            "src.environment.engine_session": "INFO"
+        }
+    }
+
+}
+\end{minted}
+\captionof{listing}{Vollständige Konfiguration für das Curriculum-Training}
+\label{json:curriculum-config}
