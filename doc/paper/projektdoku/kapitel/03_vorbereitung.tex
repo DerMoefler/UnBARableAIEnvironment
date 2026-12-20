@@ -121,12 +121,12 @@ Die Objekterkennung soll ebenfalls im Spiel Vier gewinnt getestet werden. Dabei 
 Für das Training wurde ein vortrainiertes YOLO11-Nano-Modell verwendet. Hierfür kam die Python-Bibliothek Ultralytics zum Einsatz, mit der sich YOLO-Modelle laden und weitertrainieren lassen. Die finale Validierungsausgabe des Trainings ist in \cref{lst:trainingobjectdetect} dargestellt.
 
 \begin{lstlisting}[caption={Finale Terminalausgabe der Validierung des Objekterkennungsmodells}, label={lst:trainingobjectdetect}]
-Ultralytics 8.4.11 Python-3.11.14 torch-2.10.0+cpu CPU (12th Gen Intel Core i7-12700H)
+Ultralytics 8.4.11  Python-3.11.14 torch-2.10.0+cpu CPU (12th Gen Intel Core i7-12700H)
 YOLO11n summary (fused): 101 layers, 2,582,542 parameters, 0 gradients, 6.3 GFLOPs
-Class Images Instances Box(P R mAP50 mAP50-95): 100% 1/1 1.4s/it 1.4s
-  all 10 270 0.998 1 0.995 0.874
-black 10 133 0.998 1 0.995 0.787
-  red 10 137 0.998 1 0.995 0.961
+Class  Images  Instances  Box(P  R  mAP50  mAP50-95): 100%  1/1 1.4s/it 1.4s
+  all  10      270        0.998  1  0.995  0.874
+black  10      133        0.998  1  0.995  0.787
+  red  10      137        0.998  1  0.995  0.961
 Speed: 1.0ms preprocess, 118.9ms inference, 0.0ms loss, 8.4ms postprocess per image
 \end{lstlisting}
 
@@ -140,6 +140,38 @@ Anhand der Positionen der Bounding-Boxes und der Klassen der erkannten Objekte k
   \caption[Ausgabe der Objekterkennung]{Ausgabe der Objekterkennung des Vier-gewinnt-Spielzustands}
   \label{fig:objectdetect}
 \end{figure}
+
+\begin{lstlisting}[language=Python, caption={Observation Ausgabe zum Spielzustand in \cref{fig:objectdetect}}, label={lst:observation}]
+observation = {
+    "observation": np.array([
+        # Zeile 0 (oben)
+        [[0,0], [0,1], [0,0], [0,0], [1,0], [0,0], [0,0]],
+
+        # Zeile 1
+        [[0,0], [0,1], [0,1], [0,0], [1,0], [1,0], [0,0]],
+
+        # Zeile 2
+        [[0,1], [1,0], [1,0], [0,0], [1,0], [0,1], [0,0]],
+
+        # Zeile 3
+        [[1,0], [0,1], [0,1], [0,0], [1,0], [1,0], [0,0]],
+
+        # Zeile 4
+        [[0,1], [0,1], [0,1], [1,0], [0,1], [1,0], [0,0]],
+
+        # Zeile 5 (unten)
+        [[0,1], [0,1], [1,0], [1,0], [1,0], [0,1], [1,0]]
+    ], dtype=np.int8),
+
+    "action_mask": np.array(
+        [1, 0, 1, 1, 0, 1, 1],
+        dtype=np.int8
+    )
+}
+\end{lstlisting}
+
+Im weiteren Verlauf des Projektes ist das Auslesen des \ac{GUI}, trotz des erfolgreichen Tests nicht mehr zum Einsatz gekommen, da sich für ein Spiel entschieden wurde, welches eine offene \ac{API} hat.
+
 
 \section{Wahl des Spiels}\label{sec:wahl-des-spiels}
 Bei der Definition des Projekts muss zunächst ein geeignetes Spiel ausgewählt werden. Dabei sollte das Spiel genügend Entscheidungsmöglichkeiten bieten, um verschiedene \ac{RL}-Algorithmen fordernd darauf anwenden zu können. Außerdem muss es möglich sein, den aktuellen Spielzustand auszulesen und die Aktionen der \ac{KI} an das Spiel zu übermitteln. Eine vorhandene Schnittstelle oder die Möglichkeit, das Spiel selbst anzupassen, erleichtert die technische Umsetzung.
