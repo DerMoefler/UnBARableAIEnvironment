@@ -4,6 +4,14 @@
 \chapter*{Zusammenfassung}
 \addcontentsline{toc}{chapter}{Zusammenfassung}
 
-Kurzer Überblick über das Projekt (ca. eine halbe Seite):
-Aufgabenstellung, Lösungsansatz, wichtigste Ergebnisse.
+Videospiele bieten interessante Umgebungen für das Training von künstlichen Intelligenzen. Die Umgebungen sind rein virtuell, komplex und sehr dynamisch. Insbesondere bei der Betrachtung von Echtzeitstrategiespielen. Ziel dieses Projekts ist die Entwicklung einer KI, die durch Reinforcement Learning selbstständig lernt, Einheiten im Spiel Beyond All Reason zu steuern. Betrachtet wird ausschließlich der Kampf mit vorgegebenen Einheiten, Ressourcenmanagement und Produktion sind nicht Bestandteil der Arbeit.
+
+Dafür wird eine eigene Trainingsumgebung entwickelt, welche die in C++ geschriebene Recoil Engine mit einem Trainingsprozess in Python verbindet. Spielzustände und Aktionen werden über Shared-Memory ausgetauscht, während gRPC beide Prozesse synchronisiert. Trainiert wird mit dem Algorithmus Multi-Agent Proximal Policy Optimization (MAPPO), bei dem jeder Agent eine Einheit steuert. Zusätzlich werden die Parallelisierung mehrerer Spielinstanzen, Curriculum Learning und Self Play umgesetzt und untersucht.
+
+Die Agenten verbessern sich im Training messbar, der Fortschritt bleibt jedoch nicht dauerhaft stabil. Im parallelisierten Training steigt die Siegesrate trotz
+zahlenmäßiger Unterlegenheit zunächst an, bricht bei einer Fortführung aber wieder ein. Beim Curriculum Learning bewältigen 10 eigene Einheiten schrittweise
+bis zu 100 gegnerische Einheiten eines schwächeren Typs, scheitern jedoch an der nächsten Stufe mit 105 Gegnern. Die per Self Play vortrainierte KI erreicht gegen die mitgelieferte SimpleAI eine Siegesrate von etwa 50 bis 55\,\%.
+
+Die technische Grundlage für das Training einer Multi-Agenten-KI in Beyond All Reason ist damit geschaffen. Eine zuverlässig erfolgreiche Spielstrategie wird hingegen nicht erreicht. Ansatzpunkte für eine Weiterentwicklung sind vor allem
+die Stabilität des Trainings und die Gestaltung der Rewards.
 \clearpage
